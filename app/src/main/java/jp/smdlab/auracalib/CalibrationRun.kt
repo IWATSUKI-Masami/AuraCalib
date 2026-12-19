@@ -36,11 +36,23 @@ class CalibrationRun(
     private var frames = 0
     private var fitted = false
     @Volatile private var fitting = false
+    /** The check of the saved calibration, while it is on (camera thread only). */
+    private var check: LensCheck? = null
 
     /** On the camera thread. */
     fun onFrame(frame: GreyFrame) {
         size = frame.width to frame.height
         frames++
+        check?.let { c ->
+            if (frames % PREVIEW_EVERY != 0) return
+            val overlay = runCatching { c.onFrame(frame) }.getOrElse {
+                log("確認に失敗: $it")
+                stopCheck()
+                null
+            }
+            overlay?.let(show)
+            return
+        }
         val seen = runCatching { detector.find(frame) }.getOrElse {
             log("検出に失敗: $it")
             null
@@ -88,7 +100,45 @@ class CalibrationRun(
     private fun lensFor(width: Int, height: Int): CalibrationTargets.Lens =
         drawLens ?: (store.lens(width, height) ?: feed().ownLens ?: CalibrationTargets.Lens.guess(width, height)).also { drawLens = it }
 
+    /** Steps the check: corrected image, the camera's own image, off. */
+    fun toggleCheck() = feed().handler.post {
+        val c = check
+        when {
+            c == null -> startCheck()
+            c.corrected -> {
+                c.corrected = false
+                log("確認：補正なしの画像（ずれは歪みを含めた校正値で計算）")
+            }
+            else -> {
+                stopCheck()
+                log("確認を終えた")
+            }
+        }
+    }
+
+    private fun startCheck() {
+        val (w, h) = size
+        if (w == 0) {
+            log("カメラがまだ動いていない")
+            return
+        }
+        val lens = store.camera(w, h)
+        if (lens == null) {
+            log("使える校正値がない（まだ校正していないか、画像の大きさが違う）")
+            return
+        }
+        session = null
+        check = LensCheck(lens, detector, log)
+        log("確認：歪み補正ありの線画。直線が白い補助線に沿うか、ボードに橙の枠が重なるかを見る")
+    }
+
+    private fun stopCheck() {
+        check?.close()
+        check = null
+    }
+
     fun start() = feed().handler.post {
+        stopCheck()
         session = GuideSession(targets.size)
         views.clear()
         drawLens = null
@@ -156,6 +206,7 @@ class CalibrationRun(
 
     fun close() {
         fitter.shutdown()
+        feed().handler.post { stopCheck() }
     }
 
     private companion object {

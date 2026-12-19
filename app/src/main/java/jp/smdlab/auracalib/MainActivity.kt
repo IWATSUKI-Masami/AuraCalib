@@ -68,8 +68,9 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         sound.release()
         if (hasOpenCv) {
-            feed.close()
+            // The check is released on the camera thread, so before the thread ends
             run.close()
+            feed.close()
         }
         super.onDestroy()
     }
@@ -99,6 +100,7 @@ class MainActivity : ComponentActivity() {
             addView(button("始める") { run.start() })
             addView(button("この位置を飛ばす") { run.skip() })
             addView(button("ここまでで計算") { run.finishNow() })
+            addView(button("確認") { run.toggleCheck() })
             addView(button("生画像の録画") { feed.toggleRecording() })
             addView(button("カメラ情報") {
                 feed.handler.post { runCatching { feed.writeInfo(feed.root) }.onSuccess { log("カメラ情報：${feed.root}/camera_info.json") } }

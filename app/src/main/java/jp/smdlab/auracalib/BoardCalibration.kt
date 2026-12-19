@@ -37,6 +37,11 @@ class BoardDetector {
     fun find(frame: GreyFrame): BoardView? {
         if (image.rows() != frame.height || image.cols() != frame.width) image.create(frame.height, frame.width, CvType.CV_8UC1)
         image.put(0, 0, frame.pixels)
+        return find(image)
+    }
+
+    /** The board in a grey image (8 bit, one channel), or null when too little of it shows. */
+    fun find(image: Mat): BoardView? {
         corners.release()
         ids.release()
         detector.detectBoard(image, corners, ids)

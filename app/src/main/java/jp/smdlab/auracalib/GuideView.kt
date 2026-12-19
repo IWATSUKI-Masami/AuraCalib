@@ -27,6 +27,10 @@ class Overlay(
     val hold: Double,
     val title: String,
     val hint: String,
+    /** Thin straight lines across the frame, to hold the image's edges against (the check). */
+    val guides: List<Pair<Point, Point>> = emptyList(),
+    /** How many of the first [wireframe] lines are its outline, drawn thicker. */
+    val outlineSegments: Int = 4,
 )
 
 /**
@@ -43,6 +47,7 @@ class GuideView(context: Context) : View(context) {
         }
 
     private val target = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ORANGE; style = Paint.Style.STROKE }
+    private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(140, 255, 255, 255); strokeWidth = 2f }
     private val seen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 40f }
     private val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 28f }
@@ -70,8 +75,9 @@ class GuideView(context: Context) : View(context) {
         fun x(p: Point) = left + p.x.toFloat() * scale
         fun y(p: Point) = top + p.y.toFloat() * scale
 
+        for ((a, b) in o.guides) canvas.drawLine(x(a), y(a), x(b), y(b), guide)
         o.wireframe.forEachIndexed { i, (a, b) ->
-            target.strokeWidth = if (i < 4) 6f else 2f
+            target.strokeWidth = if (i < o.outlineSegments) 6f else 2f
             canvas.drawLine(x(a), y(a), x(b), y(b), target)
         }
         o.seen?.let { corners ->

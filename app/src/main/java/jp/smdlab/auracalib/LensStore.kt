@@ -30,16 +30,27 @@ class LensStore(context: Context) {
     fun read(): JSONObject? = runCatching { JSONObject(file.readText()) }.getOrNull()
 
     /** The lens last saved, for drawing the targets: if its frames are of [width] x [height]'s shape and it is sane. */
-    fun lens(width: Int, height: Int): CalibrationTargets.Lens? {
+    fun lens(width: Int, height: Int): CalibrationTargets.Lens? =
+        camera(width, height)?.let { CalibrationTargets.Lens(it.fx, it.fy, it.cx, it.cy) }
+
+    /**
+     * The lens last saved, with its distortion, in pixels of [width] x [height] frames: null when there is
+     * none, its frames are of another shape, or it looks wrong.
+     */
+    fun camera(width: Int, height: Int): CameraLens? {
         val json = read() ?: return null
         return runCatching {
             val size = json.getJSONArray("imageSize")
             val k = json.getJSONArray("cameraMatrix")
             val scale = width / size.getDouble(0)
             if (kotlin.math.abs(size.getDouble(1) * scale - height) > 1) return null
-            CalibrationTargets.Lens(
+            // A flat list, or one row of it as numpy may write it; none means no distortion. Terms past k3 are not used.
+            val d = json.optJSONArray("distortion")?.let { it.optJSONArray(0) ?: it }
+            val distortion = DoubleArray(CameraLens.DISTORTION_TERMS) { if (d != null && it < d.length()) d.getDouble(it) else 0.0 }
+            if (distortion.any { !it.isFinite() }) return null
+            CameraLens(width, height,
                 k.getJSONArray(0).getDouble(0) * scale, k.getJSONArray(1).getDouble(1) * scale,
-                k.getJSONArray(0).getDouble(2) * scale, k.getJSONArray(1).getDouble(2) * scale,
+                k.getJSONArray(0).getDouble(2) * scale, k.getJSONArray(1).getDouble(2) * scale, distortion,
             ).takeIf { problem(it.fx, it.fy, it.cx, it.cy, width, height, 0.0) == null }
         }.getOrNull()
     }
