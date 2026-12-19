@@ -1,0 +1,103 @@
+package jp.smdlab.auracalib
+
+import android.content.Context
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * The lens measured last, as lens.json in the app's files (served to every app by [LensProvider]).
+ * Each measurement is also kept in history/. A lens.json calibrated on a PC
+ * (tools/calibrate_lens.py) can be put in place with adb push; the same keys are read.
+ *
+ *   {
+ *     "imageSize": [1280, 720],
+ *     "cameraMatrix": [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],
+ *     "distortion": [k1, k2, p1, p2, k3],          OpenCV's order
+ *     "rmsPx": 0.31, "views": 15, "coverage3x3": [[..], [..], [..]], "fovDeg": [w, h],
+ *     "createdMs": 1766200000000, "device": "...", "cameraId": "0", "source": "AuraCalib", "board": "..."
+ *   }
+ */
+class LensStore(context: Context) {
+
+    private val dir = context.getExternalFilesDir(null) ?: context.filesDir
+    val file = File(dir, FILE_NAME)
+
+    fun read(): JSONObject? = runCatching { JSONObject(file.readText()) }.getOrNull()
+
+    /** The lens last saved, for drawing the targets: if its frames are of [width] x [height]'s shape and it is sane. */
+    fun lens(width: Int, height: Int): CalibrationTargets.Lens? {
+        val json = read() ?: return null
+        return runCatching {
+            val size = json.getJSONArray("imageSize")
+            val k = json.getJSONArray("cameraMatrix")
+            val scale = width / size.getDouble(0)
+            if (kotlin.math.abs(size.getDouble(1) * scale - height) > 1) return null
+            CalibrationTargets.Lens(
+                k.getJSONArray(0).getDouble(0) * scale, k.getJSONArray(1).getDouble(1) * scale,
+                k.getJSONArray(0).getDouble(2) * scale, k.getJSONArray(1).getDouble(2) * scale,
+            ).takeIf { problem(it.fx, it.fy, it.cx, it.cy, width, height, 0.0) == null }
+        }.getOrNull()
+    }
+
+    /**
+     * Saves [fit] in history, and as the lens for every app (atomically: a reader never sees half a
+     * file) unless it looks wrong; then the lens in use stays. Returns why it was not used, or null.
+     */
+    fun save(fit: LensFit, cameraId: String?): String? {
+        val now = System.currentTimeMillis()
+        val json = JSONObject().apply {
+            put("imageSize", JSONArray(listOf(fit.width, fit.height)))
+            put("cameraMatrix", JSONArray(listOf(
+                JSONArray(listOf(fit.fx, 0.0, fit.cx)),
+                JSONArray(listOf(0.0, fit.fy, fit.cy)),
+                JSONArray(listOf(0.0, 0.0, 1.0)),
+            )))
+            put("distortion", JSONArray(fit.distortion.toList()))
+            put("rmsPx", fit.rmsPx)
+            put("views", fit.views)
+            put("coverage3x3", JSONArray((0 until 3).map { r -> JSONArray((0 until 3).map { c -> fit.coverage[r * 3 + c] }) }))
+            put("fovDeg", JSONArray(listOf(fit.fovDeg.first, fit.fovDeg.second)))
+            put("createdMs", now)
+            put("device", Build.MODEL)
+            put("cameraId", cameraId ?: JSONObject.NULL)
+            put("source", "AuraCalib")
+            put("board", "TekkyuAR ChArUco 7x5, 33 mm squares, DICT_5X5_100")
+        }
+        val problem = problem(fit.fx, fit.fy, fit.cx, fit.cy, fit.width, fit.height, fit.rmsPx)
+        problem?.let { json.put("rejected", it) }
+        val text = json.toString(2)
+        File(dir, "history").apply { mkdirs() }
+            .resolve("lens-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))}.json").writeText(text)
+        if (problem != null) return problem
+        val tmp = File(dir, "$FILE_NAME.tmp")
+        tmp.writeText(text)
+        check(tmp.renameTo(file)) { "could not replace $file" }
+        return null
+    }
+
+    companion object {
+        const val FILE_NAME = "lens.json"
+        const val MAX_RMS_PX = 2.0
+        /** For 1280 px across: about 130 to 30 degrees. */
+        private const val MIN_F_PER_WIDTH = 0.15
+        private const val MAX_F_PER_WIDTH = 2.5
+        /** How far the image centre may be from the frame's middle, as a share of its size. */
+        private const val MAX_CENTRE_OFF = 0.15
+
+        /** Why a lens looks wrong for [width] x [height] frames, or null when it looks right. */
+        fun problem(fx: Double, fy: Double, cx: Double, cy: Double, width: Int, height: Int, rmsPx: Double): String? = when {
+            listOf(fx, fy, cx, cy, rmsPx).any { !it.isFinite() } -> "値が数でない"
+            rmsPx > MAX_RMS_PX -> "誤差 %.2f px が大きすぎる".format(rmsPx)
+            fx !in width * MIN_F_PER_WIDTH..width * MAX_F_PER_WIDTH || fy !in width * MIN_F_PER_WIDTH..width * MAX_F_PER_WIDTH ->
+                "焦点距離 %.0f / %.0f px があり得ない".format(fx, fy)
+            kotlin.math.abs(cx - width / 2.0) > width * MAX_CENTRE_OFF || kotlin.math.abs(cy - height / 2.0) > height * MAX_CENTRE_OFF ->
+                "画像の中心 (%.0f, %.0f) が真ん中から離れすぎ".format(cx, cy)
+            else -> null
+        }
+    }
+}
