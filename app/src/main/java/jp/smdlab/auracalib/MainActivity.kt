@@ -23,10 +23,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var guide: GuideView
     private lateinit var logView: TextView
     private val store by lazy { LensStore(this) }
-    private val run: CalibrationRun by lazy { CalibrationRun(store, { feed }, ::present, ::log, ::shutter) }
+    private val head by lazy { HeadTracker(this, ::log) }
+    private val run: CalibrationRun by lazy { CalibrationRun(store, head, { feed }, ::present, ::log, ::shutter) }
     private val feed: CameraFeed by lazy { CameraFeed(this, ::log) { run.onFrame(it) } }
     private var hasOpenCv = false
-    private var askedForCamera = false
+    private var askedForPermissions = false
     /** The newest overlay not drawn yet: the main thread takes only the newest, so a slow screen never queues frames. */
     private val pending = AtomicReference<Overlay?>(null)
 
@@ -53,14 +54,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!hasOpenCv) return
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) feed.start()
-        else if (!askedForCamera) {
-            askedForCamera = true
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
+        val missing = arrayOf(Manifest.permission.CAMERA, HEAD_TRACKING).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (Manifest.permission.CAMERA !in missing) feed.start()
+        if (HEAD_TRACKING !in missing) head.start()
+        if (missing.isNotEmpty() && !askedForPermissions) {
+            askedForPermissions = true
+            requestPermissions(missing.toTypedArray(), CAMERA_REQUEST)
         }
     }
 
     override fun onPause() {
+        head.pause()
         if (hasOpenCv) feed.stop()
         super.onPause()
     }
@@ -78,10 +82,17 @@ class MainActivity : ComponentActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != CAMERA_REQUEST) return
-        when (grantResults.firstOrNull()) {
-            PackageManager.PERMISSION_GRANTED -> feed.start()
-            null -> log("カメラの許可を取り消した")
-            else -> log("カメラを許可されなかった（adb shell pm grant jp.smdlab.auracalib android.permission.CAMERA）")
+        if (grantResults.isEmpty()) {
+            log("許可を取り消した")
+            return
+        }
+        permissions.zip(grantResults.toTypedArray()).forEach { (permission, result) ->
+            val granted = result == PackageManager.PERMISSION_GRANTED
+            when {
+                permission == Manifest.permission.CAMERA && granted -> feed.start()
+                permission == HEAD_TRACKING && granted -> head.start()
+                else -> log("許可されなかった：$permission（adb shell pm grant jp.smdlab.auracalib $permission）")
+            }
         }
     }
 
@@ -101,6 +112,7 @@ class MainActivity : ComponentActivity() {
             addView(button("この位置を飛ばす") { run.skip() })
             addView(button("ここまでで計算") { run.finishNow() })
             addView(button("確認") { run.toggleCheck() })
+            addView(button("目の位置合わせ") { run.toggleEye() })
             addView(button("生画像の録画") { feed.toggleRecording() })
             addView(button("カメラ情報") {
                 feed.handler.post { runCatching { feed.writeInfo(feed.root) }.onSuccess { log("カメラ情報：${feed.root}/camera_info.json") } }
@@ -126,5 +138,7 @@ class MainActivity : ComponentActivity() {
         const val TAG = "AuraCalib"
         const val MAX_LOG_LINES = 40
         const val CAMERA_REQUEST = 1
+        /** Android XR's permission for the head's pose. */
+        const val HEAD_TRACKING = "android.permission.HEAD_TRACKING"
     }
 }

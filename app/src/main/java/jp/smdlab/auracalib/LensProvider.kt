@@ -14,6 +14,9 @@ import java.io.FileNotFoundException
  *   query  content://jp.smdlab.auracalib.lens/camera   one row (none before the first measurement):
  *          json (lens.json's content), width, height, fx, fy, cx, cy, k1, k2, p1, p2, k3, rms_px, created_ms
  *   open   content://jp.smdlab.auracalib.lens/lens.json   the whole file, read only
+ *   query  content://jp.smdlab.auracalib.lens/head     one row: json (camera_to_head.json), m00 .. m23
+ *          (the camera-to-head transform's top 3 rows, metres), spread_mm, created_ms
+ *   open   content://jp.smdlab.auracalib.lens/camera_to_head.json
  *
  * A reader on Android 11 or later declares it in its manifest:
  *   <queries><provider android:authorities="jp.smdlab.auracalib.lens" /></queries>
@@ -26,6 +29,7 @@ class LensProvider : ContentProvider() {
     override fun onCreate() = true
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
+        if (uri.lastPathSegment == HEAD_PATH) return queryHead()
         val cursor = MatrixCursor(COLUMNS)
         val json = store.read() ?: return cursor
         runCatching {
@@ -44,13 +48,30 @@ class LensProvider : ContentProvider() {
         return cursor
     }
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (mode != "r") throw SecurityException("read only")
-        if (!store.file.exists()) throw FileNotFoundException("no lens measured yet")
-        return ParcelFileDescriptor.open(store.file, ParcelFileDescriptor.MODE_READ_ONLY)
+    private fun queryHead(): Cursor {
+        val cursor = MatrixCursor(HEAD_COLUMNS)
+        val json = store.readHead() ?: return cursor
+        runCatching {
+            val m = json.getJSONArray("cameraToHead")
+            val row = ArrayList<Any?>()
+            row += json.toString()
+            for (i in 0 until 12) row += m.getDouble(i)
+            row += json.optDouble("spreadMm")
+            row += json.optLong("createdMs")
+            cursor.addRow(row)
+        }
+        return cursor
     }
 
-    override fun getType(uri: Uri): String = if (uri.lastPathSegment == LensStore.FILE_NAME) "application/json" else CURSOR_TYPE
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (mode != "r") throw SecurityException("read only")
+        val file = if (uri.lastPathSegment == LensStore.HEAD_FILE_NAME) store.headFile else store.file
+        if (!file.exists()) throw FileNotFoundException("not measured yet")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    override fun getType(uri: Uri): String =
+        if (uri.lastPathSegment?.endsWith(".json") == true) "application/json" else CURSOR_TYPE
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException("read only")
     override fun delete(uri: Uri, selection: String?, args: Array<out String>?): Int = throw UnsupportedOperationException("read only")
@@ -61,5 +82,7 @@ class LensProvider : ContentProvider() {
         const val AUTHORITY = "jp.smdlab.auracalib.lens"
         private const val CURSOR_TYPE = "vnd.android.cursor.item/vnd.jp.smdlab.auracalib.lens"
         val COLUMNS = arrayOf("json", "width", "height", "fx", "fy", "cx", "cy", "k1", "k2", "p1", "p2", "k3", "rms_px", "created_ms")
+        const val HEAD_PATH = "head"
+        val HEAD_COLUMNS = arrayOf("json") + (0 until 3).flatMap { r -> (0 until 4).map { c -> "m$r$c" } } + arrayOf("spread_mm", "created_ms")
     }
 }

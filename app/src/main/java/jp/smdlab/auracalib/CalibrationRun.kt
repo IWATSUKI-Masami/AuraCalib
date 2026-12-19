@@ -17,6 +17,7 @@ import kotlin.math.hypot
  */
 class CalibrationRun(
     private val store: LensStore,
+    private val head: HeadTracker,
     private val feed: () -> CameraFeed,
     private val show: (Overlay) -> Unit,
     private val log: (String) -> Unit,
@@ -38,11 +39,23 @@ class CalibrationRun(
     @Volatile private var fitting = false
     /** The check of the saved calibration, while it is on (camera thread only). */
     private var check: LensCheck? = null
+    /** The camera-to-head calibration, while it runs (camera thread only). */
+    private var eye: EyeRun? = null
 
     /** On the camera thread. */
     fun onFrame(frame: GreyFrame) {
         size = frame.width to frame.height
         frames++
+        eye?.let { e ->
+            val wanted: (() -> Bitmap)? = if (frames % PREVIEW_EVERY == 0) ({ preview(frame) }) else null
+            val shown = runCatching { e.onFrame(frame, wanted) }.getOrElse {
+                log("目とカメラに失敗: $it")
+                stopEye()
+                null
+            }
+            shown?.let(show)
+            return
+        }
         check?.let { c ->
             if (frames % PREVIEW_EVERY != 0) return
             val overlay = runCatching { c.onFrame(frame) }.getOrElse {
@@ -100,6 +113,31 @@ class CalibrationRun(
     private fun lensFor(width: Int, height: Int): CalibrationTargets.Lens =
         drawLens ?: (store.lens(width, height) ?: feed().ownLens ?: CalibrationTargets.Lens.guess(width, height)).also { drawLens = it }
 
+    /** Starts the camera-to-head calibration, or stops it. */
+    fun toggleEye() = feed().handler.post {
+        if (eye != null) {
+            stopEye()
+            log("目とカメラの位置合わせを終えた")
+            return@post
+        }
+        val (w, h) = size
+        val lens = if (w == 0) null else store.camera(w, h)
+        if (lens == null) {
+            log("先にレンズを校正する（使える校正値がない）")
+            return@post
+        }
+        if (head.headToWorld() == null) log("頭の位置がまだ取れていない。取れると進む")
+        stopCheck()
+        session = null
+        eye = EyeRun(lens, detector, head, store, fitter, log, onTaken)
+        log("目とカメラの位置合わせ：ボードを壁に貼って動かさず、頭の向きを変えては止める。${EyeSampler.WANTED} 回で計算する")
+    }
+
+    private fun stopEye() {
+        eye?.close()
+        eye = null
+    }
+
     /** Steps the check: corrected image, the camera's own image, off. */
     fun toggleCheck() = feed().handler.post {
         val c = check
@@ -117,6 +155,7 @@ class CalibrationRun(
     }
 
     private fun startCheck() {
+        stopEye()
         val (w, h) = size
         if (w == 0) {
             log("カメラがまだ動いていない")
@@ -139,6 +178,7 @@ class CalibrationRun(
 
     fun start() = feed().handler.post {
         stopCheck()
+        stopEye()
         session = GuideSession(targets.size)
         views.clear()
         drawLens = null
@@ -157,6 +197,10 @@ class CalibrationRun(
 
     /** Fits the lens to the views so far and ends the guide. */
     fun finishNow() = feed().handler.post {
+        eye?.let {
+            it.finishNow()
+            return@post
+        }
         val s = session ?: return@post
         while (!s.isDone) s.skip()
         fit()
@@ -206,22 +250,26 @@ class CalibrationRun(
 
     fun close() {
         fitter.shutdown()
-        feed().handler.post { stopCheck() }
+        feed().handler.post {
+            stopCheck()
+            stopEye()
+        }
     }
 
-    private companion object {
-        const val GOOD_RMS = 0.6
-        const val PREVIEW_STEP = 2
+    companion object {
+        private const val GOOD_RMS = 0.6
+        private const val PREVIEW_STEP = 2
         /** Detection runs on every frame; the image is shown on every other one. */
-        const val PREVIEW_EVERY = 2
+        private const val PREVIEW_EVERY = 2
 
-        const val OPAQUE = 0xff shl 24
-        const val GREY = 0x010101
+        private const val OPAQUE = 0xff shl 24
+        private const val GREY = 0x010101
 
+        /** The frame as shown under the guides: grey, at half size. */
         fun preview(frame: GreyFrame) = greyBitmap(frame, PREVIEW_STEP)
 
         /** The grey frame as a bitmap, every [step]-th pixel. */
-        fun greyBitmap(frame: GreyFrame, step: Int): Bitmap {
+        private fun greyBitmap(frame: GreyFrame, step: Int): Bitmap {
             val w = frame.width / step
             val h = frame.height / step
             val argb = IntArray(w * h)

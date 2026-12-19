@@ -21,5 +21,10 @@ android {
 dependencies {
     implementation("org.opencv:opencv:4.12.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // The head's pose and the eyes' views, for the camera-to-head calibration
+    implementation("androidx.xr.runtime:runtime:1.0.0")
+    implementation("androidx.xr.arcore:arcore:1.0.0")
     testImplementation("junit:junit:4.13.2")
 }

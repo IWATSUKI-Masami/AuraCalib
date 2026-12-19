@@ -26,8 +26,59 @@ class LensStore(context: Context) {
 
     private val dir = context.getExternalFilesDir(null) ?: context.filesDir
     val file = File(dir, FILE_NAME)
+    /** The camera-to-head transform (the eye calibration), see [saveHead]. */
+    val headFile = File(dir, HEAD_FILE_NAME)
 
     fun read(): JSONObject? = runCatching { JSONObject(file.readText()) }.getOrNull()
+
+    fun readHead(): JSONObject? = runCatching { JSONObject(headFile.readText()) }.getOrNull()
+
+    /**
+     * Saves the camera-to-head transform in history, and for every app unless it looks wrong:
+     *
+     *   {
+     *     "cameraToHead": [16 numbers, 4 x 4 row by row, metres],
+     *         camera axes as OpenCV's (x right, y down, z ahead) to the head's as Jetpack XR's
+     *         ArDevice pose (x right, y up, z back); world = headPose * cameraToHead * camera
+     *     "spreadMm": 3.1, "spreadDeg": 0.4, "views": 16,
+     *     "eyes": {"left": {"position", "rotationXyzw", "fovDeg"}, "right": {...}},   relative to the head
+     *     "lensCreatedMs": ..., "createdMs": ..., "device": "...", "source": "AuraCalib"
+     *   }
+     *
+     * Returns why it was not used, or null.
+     */
+    fun saveHead(fit: EyeFit, eyes: JSONObject?): String? {
+        val now = System.currentTimeMillis()
+        // JSON refuses NaN and infinities; such a fit is kept (as null) only to say why it was not used
+        fun number(v: Double): Any = if (v.isFinite()) v else JSONObject.NULL
+        val json = JSONObject().apply {
+            put("cameraToHead", JSONArray(fit.cameraToHead.matrix4().map(::number)))
+            put("spreadMm", number(fit.spreadMm))
+            put("spreadDeg", number(fit.spreadDeg))
+            put("secondTurnDeg", number(fit.secondTurnDeg))
+            put("views", fit.views)
+            put("eyes", eyes ?: JSONObject.NULL)
+            put("lensCreatedMs", read()?.optLong("createdMs") ?: JSONObject.NULL)
+            put("createdMs", now)
+            put("device", Build.MODEL)
+            put("source", "AuraCalib")
+        }
+        val problem = EyeFit.problem(fit)
+        problem?.let { json.put("rejected", it) }
+        writeAtomically(json, headFile, "head", now, accept = problem == null)
+        return problem
+    }
+
+    /** Keeps [json] in history/, and as [target] when [accept] (atomically: a reader never sees half a file). */
+    private fun writeAtomically(json: JSONObject, target: File, prefix: String, now: Long, accept: Boolean) {
+        val text = json.toString(2)
+        File(dir, "history").apply { mkdirs() }
+            .resolve("$prefix-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))}.json").writeText(text)
+        if (!accept) return
+        val tmp = File(dir, "${target.name}.tmp")
+        tmp.writeText(text)
+        check(tmp.renameTo(target)) { "could not replace $target" }
+    }
 
     /** The lens last saved, for drawing the targets: if its frames are of [width] x [height]'s shape and it is sane. */
     fun lens(width: Int, height: Int): CalibrationTargets.Lens? =
@@ -81,18 +132,13 @@ class LensStore(context: Context) {
         }
         val problem = problem(fit.fx, fit.fy, fit.cx, fit.cy, fit.width, fit.height, fit.rmsPx)
         problem?.let { json.put("rejected", it) }
-        val text = json.toString(2)
-        File(dir, "history").apply { mkdirs() }
-            .resolve("lens-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))}.json").writeText(text)
-        if (problem != null) return problem
-        val tmp = File(dir, "$FILE_NAME.tmp")
-        tmp.writeText(text)
-        check(tmp.renameTo(file)) { "could not replace $file" }
-        return null
+        writeAtomically(json, file, "lens", now, accept = problem == null)
+        return problem
     }
 
     companion object {
         const val FILE_NAME = "lens.json"
+        const val HEAD_FILE_NAME = "camera_to_head.json"
         const val MAX_RMS_PX = 2.0
         /** For 1280 px across: about 130 to 30 degrees. */
         private const val MIN_F_PER_WIDTH = 0.15
