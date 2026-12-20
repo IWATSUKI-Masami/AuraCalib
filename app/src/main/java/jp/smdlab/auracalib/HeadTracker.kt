@@ -11,6 +11,10 @@ import androidx.xr.runtime.Session
 import androidx.xr.runtime.SessionConfigureSuccess
 import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.runtime.math.Pose
+import androidx.xr.runtime.math.Quaternion
+import androidx.xr.runtime.math.Vector3
+import androidx.xr.scenecore.MovableComponent
+import androidx.xr.scenecore.scene
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +38,10 @@ class HeadTracker(private val activity: ComponentActivity, private val log: (Str
     /** Created, kept to configure again (on the main thread only). */
     private var created: Session? = null
     private var starting = false
+
+    /** The tracking session once it runs, for drawing in the world (main thread). */
+    val xrSession: Session?
+        get() = session
 
     /** The head's pose now (head to world), or null when it is not tracked, is too old, or tracking did not start. */
     fun headToWorld(): Rigid? {
@@ -76,10 +84,38 @@ class HeadTracker(private val activity: ComponentActivity, private val log: (Str
         session = s
         starting = false
         log("頭の追跡を開始")
+        var placed = false
         ArDevice.getInstance(s).state.collect { state ->
-            head.set(if (state.trackingState == TrackingState.TRACKING) Seen(state.devicePose.toRigid(), SystemClock.elapsedRealtimeNanos()) else null)
+            val tracked = state.trackingState == TrackingState.TRACKING
+            head.set(if (tracked) Seen(state.devicePose.toRigid(), SystemClock.elapsedRealtimeNanos()) else null)
+            if (tracked && !placed) {
+                placed = true
+                placeMainWindow(s, state.devicePose)
+            }
         }
     }
+
+    /**
+     * In a full space the system puts the window where the activity space begins, which may be out of
+     * sight: it goes below the line of sight, ahead of the head and turned to it, where it does not hide
+     * the board, and it can be moved.
+     */
+    private fun placeMainWindow(s: Session, headPose: Pose) = runCatching {
+        val scene = s.scene
+        val main = scene.mainPanelEntity
+        main.addComponent(MovableComponent.createSystemMovable(s))
+        // The head's heading only (no pitch or roll): ahead is -z
+        val ahead = headPose.rotation * Vector3(0f, 0f, -1f)
+        val flat = Vector3(ahead.x, 0f, ahead.z)
+        if (flat.length < MIN_HEADING) return@runCatching
+        val forward = flat.toNormalized()
+        val position = headPose.translation + forward * WINDOW_AHEAD_M + Vector3(0f, -WINDOW_BELOW_M, 0f)
+        // Turned about the vertical so its front (+z) faces back at the head: +z turned by yaw is (sin, 0, cos) = -forward
+        val yawDeg = Math.toDegrees(kotlin.math.atan2(-forward.x, -forward.z).toDouble()).toFloat()
+        val facing = Quaternion.fromAxisAngle(Vector3(0f, 1f, 0f), yawDeg)
+        main.setPose(scene.perceptionSpace.transformPoseTo(Pose(position, facing), scene.activitySpace))
+        log("窓を目線の下に置いた（つかんで動かせる）")
+    }.onFailure { log("窓を置けない: $it") }
 
     /**
      * Where the display draws each eye's view from, relative to the head, and its field of view
@@ -110,6 +146,10 @@ class HeadTracker(private val activity: ComponentActivity, private val log: (Str
     private companion object {
         /** A pose older than this is not taken as the head's now (the tracking runs at the display's rate). */
         const val MAX_AGE_NANOS = 500_000_000L
+        const val WINDOW_AHEAD_M = 0.9f
+        const val WINDOW_BELOW_M = 0.4f
+        /** Looking nearly straight up or down: no heading to put the window on. */
+        const val MIN_HEADING = 0.1f
     }
 
     private fun Pose.toRigid() = Rigid.fromQuaternion(

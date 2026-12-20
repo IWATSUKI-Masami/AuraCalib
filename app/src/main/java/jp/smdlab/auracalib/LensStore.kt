@@ -33,6 +33,12 @@ class LensStore(context: Context) {
 
     fun readHead(): JSONObject? = runCatching { JSONObject(headFile.readText()) }.getOrNull()
 
+    /** The camera-to-head transform last saved (the eye calibration), or null when there is none or it is broken. */
+    fun cameraToHead(): Rigid? = runCatching {
+        val m = readHead()?.getJSONArray("cameraToHead") ?: return null
+        BoardInWorld.rigidOf((0 until m.length()).map { m.getDouble(it) })
+    }.getOrNull()
+
     /**
      * Saves the camera-to-head transform in history, and for every app unless it looks wrong:
      *

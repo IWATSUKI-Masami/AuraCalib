@@ -23,7 +23,12 @@ class CalibrationRun(
     private val log: (String) -> Unit,
     /** A view was taken: the shutter sound and flash, as an ID-card camera does. */
     private val onTaken: () -> Unit,
+    /** The check's board for the eyes, in the world; null when the check ends (from the camera thread). */
+    private val showInWorld: (WorldBoard?) -> Unit,
 ) {
+    /** The board where the calibrations put it in the world (null: not seen now), and the check's words for it. */
+    class WorldBoard(val panelToWorld: Rigid?, val text: String)
+
     private val detector by lazy { BoardDetector() }
     private val fitter = Executors.newSingleThreadExecutor()
     private val targets = CalibrationTargets.ALL
@@ -41,6 +46,8 @@ class CalibrationRun(
     private var check: LensCheck? = null
     /** The camera-to-head calibration, while it runs (camera thread only). */
     private var eye: EyeRun? = null
+    /** The eye calibration the check draws in the world with (null: none, the check stays in the window). */
+    private var cameraToHead: Rigid? = null
 
     /** On the camera thread. */
     fun onFrame(frame: GreyFrame) {
@@ -64,6 +71,7 @@ class CalibrationRun(
                 null
             }
             overlay?.let(show)
+            showCheckInWorld(c)
             return
         }
         val seen = runCatching { detector.find(frame) }.getOrElse {
@@ -154,6 +162,20 @@ class CalibrationRun(
         }
     }
 
+    /** The check's board in the world, for the eyes: needs the eye calibration and the head now. */
+    private fun showCheckInWorld(c: LensCheck) {
+        val toHead = cameraToHead ?: return
+        val seen = c.lastBoard
+        val headToWorld = head.headToWorld()
+        val text = when {
+            seen == null -> "ボードが見えない"
+            headToWorld == null -> "頭の位置が取れていない"
+            else -> seen.second.replace("　", "\n")
+        }
+        val panel = if (seen != null && headToWorld != null) BoardInWorld.panelToWorld(seen.first, toHead, headToWorld) else null
+        showInWorld(WorldBoard(panel, text))
+    }
+
     private fun startCheck() {
         stopEye()
         val (w, h) = size
@@ -168,12 +190,17 @@ class CalibrationRun(
         }
         session = null
         check = LensCheck(lens, detector, log)
+        cameraToHead = store.cameraToHead()
         log("確認：歪み補正ありの線画。直線が白い補助線に沿うか、ボードに橙の枠が重なるかを見る")
+        log(if (cameraToHead != null) "目で確認：ボードを見ると、校正値で計算した位置に橙のマス目が空間に出る。実物のボードに重なれば合っている"
+            else "目とカメラの位置合わせがまだなので、空間には描かない（窓の中だけで確認）")
     }
 
     private fun stopCheck() {
+        if (check != null && cameraToHead != null) showInWorld(null)
         check?.close()
         check = null
+        cameraToHead = null
     }
 
     fun start() = feed().handler.post {

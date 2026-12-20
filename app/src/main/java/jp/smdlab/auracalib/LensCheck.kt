@@ -30,6 +30,10 @@ class LensCheck(
     /** Shows the image with the lens's distortion taken out (true) or as the camera gives it. */
     var corrected = true
 
+    /** The board in the camera by the last frame (null when none was fitted), with the check's numbers. */
+    var lastBoard: Pair<BoardPose, String>? = null
+        private set
+
     private val grey = Mat()
     private val straight = Mat()
     private val small = Mat()
@@ -48,6 +52,7 @@ class LensCheck(
 
     /** The overlay for [frame]; null when the frame is not of the lens's size. */
     fun onFrame(frame: GreyFrame): Overlay? {
+        lastBoard = null // until this frame's board is fitted: an old pose never pairs with a new head
         if (frame.width != lens.width || frame.height != lens.height) return null
         if (grey.rows() != frame.height || grey.cols() != frame.width) grey.create(frame.height, frame.width, CvType.CV_8UC1)
         grey.put(0, 0, frame.pixels)
@@ -55,6 +60,7 @@ class LensCheck(
         // The board is fitted in the image shown: a corrected image follows the lens with no distortion
         val shownLens = if (corrected) lens.withoutDistortion() else lens
         val board = detector.find(image)?.let { seen -> fit(seen, shownLens) }
+        lastBoard = board?.let { it.pose to hint(it) }
         return Overlay(
             lineDrawing(image), frame.width, frame.height,
             board?.let { it.grid.outline + it.grid.inner } ?: emptyList(), null, board != null && board.rmsPx < GOOD_PX, 0.0,

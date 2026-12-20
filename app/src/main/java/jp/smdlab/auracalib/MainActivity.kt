@@ -24,7 +24,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var logView: TextView
     private val store by lazy { LensStore(this) }
     private val head by lazy { HeadTracker(this, ::log) }
-    private val run: CalibrationRun by lazy { CalibrationRun(store, head, { feed }, ::present, ::log, ::shutter) }
+    private val run: CalibrationRun by lazy { CalibrationRun(store, head, { feed }, ::present, ::log, ::shutter, ::presentInWorld) }
+    /** Made on the first board shown in the world. */
+    private var inWorld: EyeOverlay? = null
     private val feed: CameraFeed by lazy { CameraFeed(this, ::log) { run.onFrame(it) } }
     private var hasOpenCv = false
     private var askedForPermissions = false
@@ -34,6 +36,18 @@ class MainActivity : ComponentActivity() {
     private fun present(overlay: Overlay) {
         if (pending.getAndSet(overlay) == null) runOnUiThread { pending.getAndSet(null)?.let { guide.overlay = it } }
     }
+    /** From the camera thread: the check's board for the eyes (null: the check ended). */
+    private fun presentInWorld(board: CalibrationRun.WorldBoard?) = runOnUiThread {
+        if (isDestroyed) return@runOnUiThread
+        val session = head.xrSession ?: return@runOnUiThread
+        if (board == null) {
+            inWorld?.hide()
+            return@runOnUiThread
+        }
+        val overlay = inWorld ?: EyeOverlay(this, ::log).also { inWorld = it }
+        overlay.show(session, board.panelToWorld, board.text)
+    }
+
     private val sound = MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
 
     /** From the camera thread: a view was taken. */
@@ -71,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         sound.release()
+        inWorld?.close()
         if (hasOpenCv) {
             // The check is released on the camera thread, so before the thread ends
             run.close()
