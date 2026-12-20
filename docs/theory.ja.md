@@ -73,7 +73,7 @@ $$
 そのため、1 つの画素からは「その方向のどこか」しか分からず、大きさの分かっている物（ボード）を写して初めて、距離まで決まります（§6）。
 
 グラスの表示も同じ形をしています。頭の座標の点は、目の位置 $E$ と表示の投影で、片目ずつ表示の画素になります。
-カメラで見た物を表示に重ねるには、上の列（カメラ）を逆にたどって世界の点を求め、下の列（表示）で描きます。
+カメラで見た物を表示に重ねるには、カメラへの道筋（$T_{B \to C}$、$X$）を逆にたどって頭や世界の点を求め、目と表示への道筋（$E$、$Q$）で描きます。
 どこか 1 つの段の値がずれると、重ねた物がずれて見えます。
 
 - ① レンズの校正（§4）は $K, \mathbf{d}$ を求めます。
@@ -82,7 +82,69 @@ $$
 
 ![世界の点が画素になるまで](figures/projection.ja.svg)
 
-*図 2b　世界の点から画素まで。上の列がカメラ、下の列が表示。①②③ はそれぞれの段を決める校正。*
+*図 2b　世界の点から画素まで。カメラと、グラス（右に拡大）の上の頭・目・表示。矢印 1 本が変換 1 つ（ARToolKit の説明 [16] と、Kato と Billinghurst [15] の式の形にならった）。*
+
+カメラと目は同じボードを見ていても、見ている場所が数 cm 違います（図 2c）。
+カメラの画像のままの位置に描くと、目に見えるボードからずれます。
+カメラで求めたボードの位置を、$X$（カメラ → 頭）と $E$（頭 → 目）で目の位置からの見え方に直してから、$Q$ で表示に描く必要があります。
+$X$ を求めるのが手眼校正（§7）、$Q\,E$ を求めるのが表示の校正（AURA ではシステム）です。
+
+![カメラと目](figures/camera_eye.ja.svg)
+
+*図 2c　ボードを見るカメラと自分の目（横から）。下はそれぞれに見える景色。カメラは目より上にあるので、カメラの画像ではボードが少し下に写る。*
+
+### 2.2 行列で書く：校正とは、この式の中の値を求めること
+
+世界の点 $(X, Y, Z)$ がカメラの画素 $(u, v)$ になるまでを、行列を省略せずに書きます（同次座標。$s$ は奥行き $Z_C$ で、割り算で消えます）。
+右から順に、頭の追跡 $H^{-1}$ で世界 → 頭、カメラの位置 $X^{-1}$ で頭 → カメラ、$[\,I \mid \mathbf{0}\,]$ と $s$ での割り算で 3 次元 → 2 次元、カメラ行列 $K$ で画素、とかかります（図 2d）。
+
+$$
+s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}
+= \underbrace{\begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}}_{K}
+\underbrace{\begin{bmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix}}_{[\,I \mid \mathbf{0}\,]}
+\underbrace{\begin{bmatrix} r_{11} & r_{12} & r_{13} & t_1 \\ r_{21} & r_{22} & r_{23} & t_2 \\ r_{31} & r_{32} & r_{33} & t_3 \\ 0 & 0 & 0 & 1 \end{bmatrix}}_{X^{-1} = T_{H \to C}}
+\underbrace{\begin{bmatrix} h_{11} & h_{12} & h_{13} & h_{14} \\ h_{21} & h_{22} & h_{23} & h_{24} \\ h_{31} & h_{32} & h_{33} & h_{34} \\ 0 & 0 & 0 & 1 \end{bmatrix}}_{H^{-1} = T_{W \to H}}
+\begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+$$
+
+実際のレンズでは、割り算と $K$ の間に歪み $\mathbf{d}$（§3.2）が入るので、1 段ずつ書くと次のとおりです。
+
+$$
+\begin{bmatrix} X_C \\ Y_C \\ Z_C \\ 1 \end{bmatrix} = X^{-1} H^{-1} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+\;\rightarrow\;
+\begin{aligned} x &= X_C / Z_C \\ y &= Y_C / Z_C \end{aligned}
+\;\rightarrow\;
+(x_d, y_d) = \operatorname{dist}(x, y;\ k_1, k_2, p_1, p_2, k_3)
+\;\rightarrow\;
+\begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = K \begin{bmatrix} x_d \\ y_d \\ 1 \end{bmatrix}
+$$
+
+表示（片目ずつ）も同じ形で、目への変換 $E$ と表示への投影 $Q$ をまとめた 3×4 の行列 $G$ で書けます [8, 15]。
+
+$$
+w \begin{bmatrix} x_s \\ y_s \\ 1 \end{bmatrix}
+= \underbrace{\begin{bmatrix} g_{11} & g_{12} & g_{13} & g_{14} \\ g_{21} & g_{22} & g_{23} & g_{24} \\ g_{31} & g_{32} & g_{33} & g_{34} \end{bmatrix}}_{G = Q\,E}
+\, H^{-1} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+$$
+
+この式に出てくる値を、いつ変わるかで分けると、次のとおりです。
+
+| 行列 | 中の値 | 自由度 | いつ変わるか | どう得るか |
+|---|---|---|---|---|
+| $K$ | $f_x, f_y, c_x, c_y$ | 4 | 変わらない（カメラごと） | **校正 ①** レンズ（§4） |
+| $\mathbf{d}$ | $k_1, k_2, p_1, p_2, k_3$ | 5 | 変わらない（カメラごと） | **校正 ①** レンズ（§4） |
+| $X^{-1} = T_{H \to C}$ | $r_{ij}$（回転、自由度 3）、$t_i$（3） | 6 | 変わらない（カメラは頭に固定） | **校正 ②** 手眼校正（§7） |
+| $G = Q\,E$ | $g_{ij}$（定数倍を除いて 11） | 11 | 変わらない（かけ直すと少し変わる） | **校正 ③** 表示（AURA ではシステム） |
+| $H^{-1} = T_{W \to H}$ | $h_{ij}$（回転 3、平行移動 3） | 6 | 毎フレーム | 頭の追跡で**測る**（校正ではない） |
+| $T_{B \to C}$（校正中のボード） | 回転 3、平行移動 3 | 6 | 写すたび | 校正の中で一緒に**推定する**（PnP、§6） |
+
+つまり**校正とは、3 次元の点と、それが写った画素の組をたくさん集めて、この式の中で変わらない値（$K, \mathbf{d}, X$、表示なら $G$）を求めること**です。
+毎回変わる値（頭の姿勢、ボードの姿勢）は、測るか、校正の中で一緒に推定します。
+ボードの角は $(X, Y, Z)$ がボードの上で分かっている点なので、ボードを写すことで、この組がたくさん得られます。
+
+![ボードの点が画素になるまで](figures/camera_model.ja.svg)
+
+*図 2d　ボードの点 $\mathbf{p}_B$ が画素 $(u, v)$ になるまで（ARToolKit の座標系の説明 [16] にならった描き方）。(a) ボード → カメラ、(b) 理想の像の面への透視投影、(c) 歪みと $K$ で画素へ。*
 
 ---
 
@@ -452,3 +514,5 @@ SPAAM [8] が表示の点を目で実物に合わせるのに対し、この方�
 12. J. J. Moré, "The Levenberg–Marquardt algorithm: implementation and theory," in *Numerical Analysis*, Lecture Notes in Mathematics, vol. 630, Springer, pp. 105–116, 1978.
 13. B. K. P. Horn, "Closed-form solution of absolute orientation using unit quaternions," *Journal of the Optical Society of America A*, vol. 4, no. 4, pp. 629–642, 1987.
 14. Android Developers, "Jetpack XR SDK" と "CameraCharacteristics"（`LENS_INTRINSIC_CALIBRATION`、`LENS_DISTORTION`）：https://developer.android.com/develop/xr ・ https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics
+15. H. Kato, M. Billinghurst, "Marker tracking and HMD calibration for a video-based augmented reality conferencing system," in *Proc. 2nd IEEE and ACM International Workshop on Augmented Reality (IWAR '99)*, pp. 85–94, 1999.
+16. ARToolKit Documentation, "ARToolKit Coordinate Systems," Human Interface Technology Laboratory, University of Washington: https://www.hitl.washington.edu/artoolkit/documentation/cs.htm

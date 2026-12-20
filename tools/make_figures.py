@@ -382,97 +382,16 @@ def fig_axis(lang):
 
 
 
-def axes_mark(ax, x, y, colour, label, size=0.35):
-    """A small frame: x to the right and y up, with its name."""
-    arrow(ax, (x, y), (x + size, y), colour, lw=1.3)
-    arrow(ax, (x, y), (x, y + size), colour, lw=1.3)
-    ax.text(x - 0.08, y - 0.12, label, ha="right", va="top", fontsize=9, color=colour)
 
-
-def head_shape(ax, x, y, colour, name):
-    """A head seen from above-ish: an oval with the glasses' camera (a small box) on its front."""
-    ax.add_patch(FancyBboxPatch((x - 0.8, y - 0.5), 1.6, 1.0, boxstyle="round,pad=0.02,rounding_size=0.4",
-                                fc="white", ec=HEAD, lw=1.6))
-    ax.text(x - 0.45, y, name, ha="center", va="center", fontsize=9.5, color=HEAD)
-    ax.plot([x - 0.08], [y], "o", color=HEAD, ms=4)
-    ax.add_patch(Rectangle((x + 0.62, y - 0.14), 0.3, 0.28, fc=CAMERA, ec=CAMERA))
-    return (x, y), (x + 0.77, y)
-
-
-# 10. The hand-eye transforms as a scene: the board stands still, the head moves, the camera rides on the head
-def fig_handeye_scene(lang):
-    fig, ax = blank(9.2, 5.6)
-    ax.set_xlim(-0.4, 9.4)
-    ax.set_ylim(-1.75, 4.45)
-    # The world and the wall with the board
-    axes_mark(ax, 0.2, 0.2, WORLD, t(lang, "世界 $W$", "world $W$"))
-    ax.add_patch(Rectangle((8.3, 0.3), 0.18, 3.6, fc=LIGHT, ec=GREY))
-    ax.add_patch(Rectangle((8.05, 1.45), 0.25, 1.3, fc=BOARD, ec=BOARD))
-    ax.text(8.39, 4.0, t(lang, "壁", "wall"), ha="center", fontsize=9, color=GREY)
-    board = (8.05, 2.1)
-    ax.text(7.85, 1.3, t(lang, "ボード\n（動かない）", "board\n(stands still)"), ha="center", va="top", fontsize=9, color=BOARD)
-    for hx, hy, i in [(2.9, 3.1, "i"), (3.6, 1.05, "j")]:
-        head, camera = head_shape(ax, hx, hy, HEAD, t(lang, f"頭 ${i}$", f"head ${i}$"))
-        arrow(ax, board, (camera[0] + 0.15, camera[1]), BOARD, f"$B_{i}$", (0.0, 0.25 if i == "i" else -0.25))
-        arrow(ax, (camera[0] - 0.15, camera[1]), (hx - 0.05, hy), CAMERA, "$X$", (0.0, 0.25))
-        arrow(ax, (hx - 0.8, hy - 0.1), (0.25, 0.3), HEAD, f"$H_{i}$", (-0.25, 0.2 if i == "i" else -0.25), rad=0.15 if i == "i" else -0.1)
-    ax.text(4.3, 4.05, t(lang, "青い箱：頭に固定されたカメラ。$X$ は頭を動かしても変わらない",
-                          "blue box: the camera fixed on the head; $X$ does not change as the head moves"),
-            ha="center", fontsize=9, color=CAMERA)
-    # The derivation
-    lines = [
-        (t(lang, "① 矢印は「その座標の点を、矢印の先の座標に移す」変換：", "① Each arrow maps points in its tail's axes to its head's:"), INK),
-        (t(lang, "    ボード → カメラ ($B$) → 頭 ($X$) → 世界 ($H$)", "    board → camera ($B$) → head ($X$) → world ($H$)"), INK),
-        (t(lang, "② どちらの頭の位置から辿っても、同じボード（世界で動かない）に着く：$H_i\\,X\\,B_i = H_j\\,X\\,B_j$",
-           "② Either way round, it ends at the same board, which stands still: $H_i\\,X\\,B_i = H_j\\,X\\,B_j$"), INK),
-        (t(lang, "③ 左から $H_j^{-1}$、右から $B_i^{-1}$ を掛けると：$(H_j^{-1} H_i)\\,X = X\\,(B_j B_i^{-1})$、つまり $A\\,X = X\\,B$",
-           "③ Times $H_j^{-1}$ on the left and $B_i^{-1}$ on the right: $(H_j^{-1} H_i)\\,X = X\\,(B_j B_i^{-1})$, i.e. $A\\,X = X\\,B$"), INK),
-        (t(lang, "    $A$：頭の動き（頭の追跡から）　$B$：カメラの動き（ボードの写り方から）　$X$：求めたいもの",
-           "    $A$: the head's motion (head tracking)   $B$: the camera's motion (from the board)   $X$: wanted"), INK),
-    ]
-    for k, (text, colour) in enumerate(lines):
-        ax.text(-0.3, -0.35 - k * 0.33, text, fontsize=9.5, color=colour, va="center")
-    save(fig, "handeye_scene", lang)
-
-
-# 11. From a point in the world to a pixel: what each calibration finds
-def fig_projection(lang):
-    fig, ax = blank(9.4, 3.9)
-    ax.set_xlim(-0.2, 10.4)
-    ax.set_ylim(-0.55, 3.75)
-    top, bottom = 2.75, 0.75
-    box(ax, 0.75, 1.75, 1.4, 0.95, t(lang, "世界の点\n$\\mathbf{p}_W$（3 次元）", "point in the world\n$\\mathbf{p}_W$ (3-D)"), WORLD)
-    box(ax, 3.05, 1.75, 1.35, 0.95, t(lang, "頭の座標\n$\\mathbf{p}_H$", "head's axes\n$\\mathbf{p}_H$"), HEAD)
-    box(ax, 5.45, top, 1.45, 0.8, t(lang, "カメラの座標\n$\\mathbf{p}_C$", "camera's axes\n$\\mathbf{p}_C$"), CAMERA)
-    box(ax, 8.55, top, 2.6, 0.8, t(lang, "カメラ画像の画素 $(u, v)$\n（2 次元）", "pixel in the camera's image\n$(u, v)$ (2-D)"), CAMERA)
-    box(ax, 5.45, bottom, 1.45, 0.8, t(lang, "目の座標\n$\\mathbf{p}_E$", "eye's axes\n$\\mathbf{p}_E$"), HEAD)
-    box(ax, 8.55, bottom, 2.6, 0.8, t(lang, "表示の画素 $(x, y)$\n（2 次元、片目ずつ）", "pixel on the display\n$(x, y)$ (2-D, per eye)"), HEAD)
-    arrow(ax, (1.47, 1.75), (2.36, 1.75), HEAD, "$H^{-1}$", (0, 0.25))
-    arrow(ax, (3.73, 1.95), (4.71, top), CAMERA, "$X^{-1}$", (-0.15, 0.2))
-    arrow(ax, (6.19, top), (7.23, top), CAMERA, "$K,\\ \\mathbf{d}$", (0, 0.27))
-    arrow(ax, (3.73, 1.55), (4.71, bottom), HEAD, "$E$", (-0.15, -0.2))
-    arrow(ax, (6.19, bottom), (7.23, bottom), HEAD, t(lang, "投影", "projection"), (0, -0.27))
-    notes = [
-        (1.9, 1.15, t(lang, "頭の追跡", "head tracking"), HEAD),
-        (4.0, 3.45, t(lang, "② 手眼校正", "② hand–eye"), CAMERA),
-        (6.7, 3.45, t(lang, "① レンズの校正", "① lens"), CAMERA),
-        (4.7, 0.05, t(lang, "③ 表示の校正（AURA ではシステム）", "③ display (the system's on AURA)"), HEAD),
-    ]
-    for x, y, text, colour in notes:
-        ax.text(x, y, text, ha="center", fontsize=9, color=colour)
-    ax.text(8.55, 1.75, t(lang, "カメラで見た物を表示に重ねる：\n上の列を逆にたどって $\\mathbf{p}_W$ を求め、\n下の列で表示に描く",
-                          "To overlay what the camera sees:\nwalk the top row back to $\\mathbf{p}_W$,\nthen draw it by the bottom row"),
-            ha="center", va="center", fontsize=8.8, color=INK)
-    save(fig, "projection", lang)
-
-FIGURES = [fig_overview, fig_frames, fig_lens, fig_charuco, fig_targets, fig_tilt, fig_ippe, fig_handeye, fig_axis, fig_handeye_scene, fig_projection]
+FIGURES = [fig_overview, fig_frames, fig_lens, fig_charuco, fig_targets, fig_tilt, fig_ippe, fig_handeye, fig_axis]
 
 
 def main():
     langs = sys.argv[1:] or ["ja", "en"]
+    import figures3d  # noqa: PLC0415 (it imports this module)
     for lang in langs:
         setup(lang)
-        for make in FIGURES:
+        for make in FIGURES + [figures3d.fig_camera_model, figures3d.fig_projection, figures3d.fig_handeye_scene, figures3d.fig_camera_eye]:
             make(lang)
     print("wrote", OUT)
 

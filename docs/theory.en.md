@@ -72,7 +72,7 @@ This last step, from 3-D to 2-D, loses the depth.
 So one pixel only says "somewhere along this direction"; the distance is known only from a thing of known size in view, such as the board (§6).
 
 The glasses' display has the same form: a point in the head's axes becomes a pixel on the display, for each eye, through the eye's place $E$ and the display's projection.
-To overlay what the camera sees, walk the top row (the camera) back to the point in the world, then draw it by the bottom row (the display).
+To overlay what the camera sees, walk the path to the camera ($T_{B \to C}$, $X$) back to the point in the head or the world, then draw it by the path to the eye and display ($E$, $Q$).
 If any one step is off, the overlay is off.
 
 - ① Lens calibration (§4) finds $K, \mathbf{d}$.
@@ -81,7 +81,69 @@ If any one step is off, the overlay is off.
 
 ![From a point in the world to a pixel](figures/projection.en.svg)
 
-*Figure 2b. From a point in the world to a pixel. The top row is the camera, the bottom row the display; ①②③ are the calibrations that set each step.*
+*Figure 2b. From a point in the world to a pixel: the camera, and the head, eye and display on the glasses (enlarged right). One arrow, one transform (after ARToolKit's explanation [16] and the form of Kato and Billinghurst's equation [15]).*
+
+The camera and the eye look at the same board from places a few cm apart (Figure 2c).
+Drawn where the camera's image has it, the overlay misses the board the eye sees.
+The board's place found by the camera has to be moved to the eye's view by $X$ (camera → head) and $E$ (head → eye), then drawn on the display by $Q$.
+Finding $X$ is hand–eye calibration (§7); finding $Q\,E$ is display calibration (the system's on AURA).
+
+![The camera and the eye](figures/camera_eye.en.svg)
+
+*Figure 2c. The camera and your eye looking at the board (from the side), and below, what each sees. The camera is above the eye, so in its image the board sits a little lower.*
+
+### 2.2 In matrices: calibration finds the values in this equation
+
+From a point in the world $(X, Y, Z)$ to the camera's pixel $(u, v)$, with no matrix left out (homogeneous coordinates; $s$ is the depth $Z_C$, divided out).
+From the right: head tracking $H^{-1}$ takes the world to the head, the camera's place $X^{-1}$ the head to the camera, $[\,I \mid \mathbf{0}\,]$ and the division by $s$ 3-D to 2-D, and the camera matrix $K$ to pixels (Figure 2d).
+
+$$
+s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix}
+= \underbrace{\begin{bmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{bmatrix}}_{K}
+\underbrace{\begin{bmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \end{bmatrix}}_{[\,I \mid \mathbf{0}\,]}
+\underbrace{\begin{bmatrix} r_{11} & r_{12} & r_{13} & t_1 \\ r_{21} & r_{22} & r_{23} & t_2 \\ r_{31} & r_{32} & r_{33} & t_3 \\ 0 & 0 & 0 & 1 \end{bmatrix}}_{X^{-1} = T_{H \to C}}
+\underbrace{\begin{bmatrix} h_{11} & h_{12} & h_{13} & h_{14} \\ h_{21} & h_{22} & h_{23} & h_{24} \\ h_{31} & h_{32} & h_{33} & h_{34} \\ 0 & 0 & 0 & 1 \end{bmatrix}}_{H^{-1} = T_{W \to H}}
+\begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+$$
+
+A real lens adds its distortion $\mathbf{d}$ (§3.2) between the division and $K$; step by step:
+
+$$
+\begin{bmatrix} X_C \\ Y_C \\ Z_C \\ 1 \end{bmatrix} = X^{-1} H^{-1} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+\;\rightarrow\;
+\begin{aligned} x &= X_C / Z_C \\ y &= Y_C / Z_C \end{aligned}
+\;\rightarrow\;
+(x_d, y_d) = \operatorname{dist}(x, y;\ k_1, k_2, p_1, p_2, k_3)
+\;\rightarrow\;
+\begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = K \begin{bmatrix} x_d \\ y_d \\ 1 \end{bmatrix}
+$$
+
+The display (each eye) has the same form, with one 3×4 matrix $G$ that combines the eye's place $E$ and the projection to the display $Q$ [8, 15].
+
+$$
+w \begin{bmatrix} x_s \\ y_s \\ 1 \end{bmatrix}
+= \underbrace{\begin{bmatrix} g_{11} & g_{12} & g_{13} & g_{14} \\ g_{21} & g_{22} & g_{23} & g_{24} \\ g_{31} & g_{32} & g_{33} & g_{34} \end{bmatrix}}_{G = Q\,E}
+\, H^{-1} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix}
+$$
+
+The values in these equations, by when they change:
+
+| Matrix | Values | Degrees of freedom | Changes | Found by |
+|---|---|---|---|---|
+| $K$ | $f_x, f_y, c_x, c_y$ | 4 | never (per camera) | **calibration ①**, the lens (§4) |
+| $\mathbf{d}$ | $k_1, k_2, p_1, p_2, k_3$ | 5 | never (per camera) | **calibration ①**, the lens (§4) |
+| $X^{-1} = T_{H \to C}$ | $r_{ij}$ (a turn, 3), $t_i$ (3) | 6 | never (the camera is fixed on the head) | **calibration ②**, hand–eye (§7) |
+| $G = Q\,E$ | $g_{ij}$ (11, up to scale) | 11 | never (a little each time the glasses are put on) | **calibration ③**, the display (the system's on AURA) |
+| $H^{-1} = T_{W \to H}$ | $h_{ij}$ (a turn 3, a shift 3) | 6 | every frame | **measured** by head tracking (not calibration) |
+| $T_{B \to C}$ (the board, while calibrating) | a turn 3, a shift 3 | 6 | every view | **estimated** along with the calibration (PnP, §6) |
+
+So **calibration collects many pairs of a 3-D point and the pixel it lands on, and finds the values in this equation that do not change ($K, \mathbf{d}, X$, and $G$ for the display)**.
+The values that change every time (the head's pose, the board's pose) are measured, or estimated along the way.
+A board gives many such pairs, because the $(X, Y, Z)$ of its corners on the board are known.
+
+![From a point of the board to a pixel](figures/camera_model.en.svg)
+
+*Figure 2d. From a point of the board $\mathbf{p}_B$ to the pixel $(u, v)$, drawn after ARToolKit's page on its coordinate systems [16]. (a) board → camera, (b) perspective onto the ideal image plane, (c) distortion and $K$ to pixels.*
 
 ---
 
@@ -452,3 +514,5 @@ Whereas SPAAM [8] has the user align displayed points with real ones by eye, thi
 12. J. J. Moré, "The Levenberg–Marquardt algorithm: implementation and theory," in *Numerical Analysis*, Lecture Notes in Mathematics, vol. 630, Springer, pp. 105–116, 1978.
 13. B. K. P. Horn, "Closed-form solution of absolute orientation using unit quaternions," *Journal of the Optical Society of America A*, vol. 4, no. 4, pp. 629–642, 1987.
 14. Android Developers, "Jetpack XR SDK" and "CameraCharacteristics" (`LENS_INTRINSIC_CALIBRATION`, `LENS_DISTORTION`): https://developer.android.com/develop/xr · https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics
+15. H. Kato, M. Billinghurst, "Marker tracking and HMD calibration for a video-based augmented reality conferencing system," in *Proc. 2nd IEEE and ACM International Workshop on Augmented Reality (IWAR '99)*, pp. 85–94, 1999.
+16. ARToolKit Documentation, "ARToolKit Coordinate Systems," Human Interface Technology Laboratory, University of Washington: https://www.hitl.washington.edu/artoolkit/documentation/cs.htm
