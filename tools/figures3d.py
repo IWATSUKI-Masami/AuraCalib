@@ -108,19 +108,11 @@ def write_lines(ax, x, y, lines, step=0.36, size=9.5):
 SKIN = "#f6e3d3"
 SKIN_EDGE = "#b9805a"
 HAIR = "#4a3b33"
-SHIRT = "#cdd8e4"
-SHIRT_EDGE = "#7d8fa3"
-# A head and shoulders seen from the side, facing +x (units of the head's radius); smoothed by smooth() below
+# A head and neck seen from the side, facing +x (units of the head's radius); smoothed by smooth() below
 PROFILE = [(-0.55, -0.95), (-0.72, -0.55), (-0.88, -0.15), (-0.92, 0.3), (-0.75, 0.72), (-0.4, 1.0), (0.05, 1.1),
            (0.45, 1.0), (0.7, 0.75), (0.8, 0.45), (0.8, 0.3), (0.74, 0.2), (0.8, 0.08), (0.98, -0.17), (0.95, -0.24),
            (0.84, -0.28), (0.86, -0.4), (0.82, -0.47), (0.85, -0.55), (0.78, -0.66), (0.8, -0.78), (0.68, -0.9),
-           (0.42, -0.95), (0.38, -1.25), (0.5, -1.45), (0.85, -1.62), (0.95, -1.95), (-1.15, -1.95), (-1.05, -1.55),
-           (-0.72, -1.35), (-0.56, -1.15)]
-SHIRT_LINE = [(0.4, -1.32), (0.5, -1.45), (0.85, -1.62), (0.95, -1.95), (-1.15, -1.95), (-1.05, -1.55), (-0.72, -1.35),
-              (-0.55, -1.18), (-0.2, -1.22), (0.15, -1.32)]
-HAIR_LINE = [(-0.72, -0.55), (-0.88, -0.15), (-0.92, 0.3), (-0.75, 0.72), (-0.4, 1.0), (0.05, 1.1), (0.45, 1.0),
-             (0.64, 0.8), (0.5, 0.72), (0.15, 0.7), (-0.08, 0.5), (-0.04, 0.22), (-0.2, 0.2), (-0.4, 0.28),
-             (-0.5, -0.1), (-0.6, -0.45)]
+           (0.42, -0.95), (0.4, -1.2), (0.42, -1.4), (-0.5, -1.4), (-0.52, -1.2)]
 
 
 def smooth(points, closed=True, n=12):
@@ -154,7 +146,7 @@ def hull(points):
 
 
 def profile_head(ax, centre, size):
-    """A head and shoulders seen from the side, facing right: returns where its eye and ear are."""
+    """A head and neck seen from the side, facing right: returns where its eye and ear are."""
     from matplotlib.patches import Ellipse
     cx, cy = centre
 
@@ -162,8 +154,6 @@ def profile_head(ax, centre, size):
         return [(cx + x * size, cy + y * size) for x, y in pts]
 
     ax.add_patch(Polygon(smooth(to(PROFILE)), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
-    ax.add_patch(Polygon(smooth(to(SHIRT_LINE)), closed=True, fc=SHIRT, ec=SHIRT_EDGE, lw=1.2))
-    ax.add_patch(Polygon(smooth(to(HAIR_LINE)), closed=True, fc=HAIR, ec=HAIR, lw=0.8))
     ear = np.array([cx - 0.2 * size, cy - 0.02 * size])
     ax.add_patch(Ellipse(tuple(ear), 0.2 * size, 0.34 * size, angle=-12, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
     ax.plot(*zip(*smooth(to([(-0.16, 0.08), (-0.24, 0.04), (-0.24, -0.08), (-0.17, -0.1)]), closed=False)),
@@ -172,7 +162,6 @@ def profile_head(ax, centre, size):
     ax.plot(*zip(*smooth(to([(0.6, 0.17), (0.68, 0.19), (0.74, 0.16)]), closed=False)), color="#3b2a20", lw=1.0)
     ax.plot(*zip(*smooth(to([(0.86, -0.25), (0.82, -0.22), (0.8, -0.18)]), closed=False)), color=SKIN_EDGE, lw=0.9)
     ax.plot(*zip(*smooth(to([(0.83, -0.47), (0.76, -0.47), (0.72, -0.45)]), closed=False)), color="#b5524a", lw=1.1)
-    ax.plot(*zip(*smooth(to([(0.5, -0.9), (0.52, -1.05)]), closed=False)), color=SKIN_EDGE, lw=0.7, alpha=0.6)
     return np.array([cx + 0.68 * size, cy + 0.14 * size]), ear
 
 
@@ -190,22 +179,16 @@ def face(ax, c, h, r):
     def ring(dy, half_x, half_z, dz=0.0, n=40):
         return [flat(on(half_x * np.cos(t), dy, dz + half_z * np.sin(t))) for t in np.linspace(0, 2 * np.pi, n)]
 
-    shoulders = (ring(-1.12, 0.8, 0.42, -0.1) + ring(-1.22, 1.3, 0.5, -0.1) + ring(-1.36, 1.6, 0.58, -0.1)
-                 + ring(-1.6, 1.72, 0.62, -0.1) + ring(-2.0, 1.62, 0.6, -0.1))
-    ax.add_patch(Polygon(hull(shoulders), closed=True, fc=SHIRT, ec=SHIRT_EDGE, lw=1.2, alpha=0.95))
-    neck = ring(-0.55, 0.4, 0.4, -0.1) + ring(-1.25, 0.46, 0.44, -0.1)
+    neck = ring(-0.45, 0.4, 0.38, -0.15) + ring(-1.45, 0.42, 0.4, -0.15)
     ax.add_patch(Polygon(hull(neck), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
     rim = []
     for t in np.linspace(0, 2 * np.pi, 48):
-        for p in np.linspace(-np.pi / 2, np.pi / 2, 11):
-            dy = 1.12 * np.sin(p)
-            narrow = 1.0 - 0.22 * max(0.0, -np.sin(p))
-            rim.append(flat(on(np.cos(t) * np.cos(p) * narrow * 0.92, dy, np.sin(t) * np.cos(p) * 0.98 * narrow)))
+        for p in np.linspace(np.radians(-25), np.pi / 2, 10):
+            rim.append(flat(on(np.cos(t) * np.cos(p) * 0.9, 0.15 + 0.95 * np.sin(p), np.sin(t) * np.cos(p))))
+    for side in (-1, 1):
+        rim += [flat(on(side * 0.78, -0.45, 0.1)), flat(on(side * 0.55, -0.85, 0.45)), flat(on(side * 0.25, -1.08, 0.75))]
+    rim += [flat(on(0.0, -1.12, 0.82)), flat(on(0.0, -0.6, -0.6))]
     ax.add_patch(Polygon(hull(rim), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
-    cap = [flat(on(np.cos(t) * np.cos(p), 1.12 * np.sin(p), np.sin(t) * np.cos(p) * 0.95))
-           for t in np.linspace(0, 2 * np.pi, 40) for p in np.linspace(np.radians(38), np.pi / 2, 6)]
-    cap += [flat(on(np.cos(t) * 0.97, 0.45 - 0.75 * max(0.0, -np.sin(t)), np.sin(t) * 0.9)) for t in np.linspace(np.pi * 1.1, np.pi * 1.9, 20)]
-    ax.add_patch(Polygon(hull(cap), closed=True, fc=HAIR, ec=HAIR, lw=1, alpha=0.92))
     from matplotlib.patches import Ellipse
     for side in (-1, 1):
         if seen(x * side):
@@ -232,19 +215,24 @@ def glasses(ax, centre, ahead, colour=m.HEAD, scale=1.0):
     face(ax, c, h, r)
     eyes = [c + x * s * 0.36 * r - back * 0.85 * r + y * 0.12 * r for s in (-1, 1)]
     displays = [e - back * 0.32 * r for e in eyes]
-    for e in eyes:
+    facing = -back[2] > -0.15
+    for e in eyes if facing else []:
         ax.plot(*flat(e), "o", color="#3b2a20", ms=3)
-    for side, d in zip((-1, 1), displays):
+    for side, d in zip((-1, 1), displays if facing else []):
         # A lens of sunglasses: a rounded, tinted shape with a dark rim; it is also the display
         lens = [flat(d + x * (0.3 * r * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.6)
                      + y * (0.19 * r * np.sign(np.sin(a)) * abs(np.sin(a)) ** 0.6 - 0.03 * r * (np.sin(a) < 0)))
                 for a in np.linspace(0, 2 * np.pi, 36)]
         ax.add_patch(Polygon(lens, closed=True, fc="#33414f", ec="#1f1f1f", lw=1.8, alpha=0.55))
         line(ax, d + x * side * 0.3 * r + y * 0.12 * r, c + x * side * 0.99 * r + y * 0.12 * r, "#1f1f1f", lw=2.0)
-    bridge = [displays[0] + x * 0.3 * r + y * 0.1 * r, (displays[0] + displays[1]) / 2 + y * 0.16 * r,
-              displays[1] - x * 0.3 * r + y * 0.1 * r]
-    ax.plot(*zip(*[flat(b) for b in bridge]), color="#1f1f1f", lw=2.0)
-    line(ax, displays[0] - x * 0.3 * r + y * 0.19 * r, displays[1] + x * 0.3 * r + y * 0.19 * r, "#1f1f1f", lw=2.2)
+    if facing:
+        bridge = [displays[0] + x * 0.3 * r + y * 0.1 * r, (displays[0] + displays[1]) / 2 + y * 0.16 * r,
+                  displays[1] - x * 0.3 * r + y * 0.1 * r]
+        ax.plot(*zip(*[flat(b) for b in bridge]), color="#1f1f1f", lw=2.0)
+        line(ax, displays[0] - x * 0.3 * r + y * 0.19 * r, displays[1] + x * 0.3 * r + y * 0.19 * r, "#1f1f1f", lw=2.2)
+    else:
+        for side in (-1, 1):
+            line(ax, c + x * side * 0.99 * r + y * 0.12 * r, c + x * side * 0.75 * r - back * 0.9 * r + y * 0.12 * r, "#1f1f1f", lw=2.0)
     camera = c - back * 1.2 * r + y * 0.27 * r
     cam = camera_axes(ahead)
     quad(ax, rectangle(camera, cam[:, 0], cam[:, 1], 0.12 * r, 0.09 * r), m.CAMERA, m.CAMERA)
