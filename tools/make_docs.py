@@ -2,6 +2,7 @@
 
     python tools/make_figures.py      # first, when a figure changed
     python tools/make_docs.py         # writes docs/theory.ja.pdf and docs/theory.en.pdf
+    python tools/make_docs.py some.md # writes some.pdf beside it (Japanese unless named *.en.md)
 
 Needs TeX (latex and dvisvgm on the PATH, with amsmath), Python's markdown, and Microsoft Edge to print.
 """
@@ -113,8 +114,8 @@ def run(command: list[str], cwd: str) -> None:
         sys.exit(f"{command[0]} failed:\n{result.stdout[-3000:]}\n{result.stderr[-2000:]}")
 
 
-def to_html(lang: str, work: str) -> str:
-    with open(os.path.join(DOCS, f"theory.{lang}.md"), encoding="utf-8") as f:
+def to_html(source: str, lang: str, work: str) -> str:
+    with open(source, encoding="utf-8") as f:
         text, formulas = split_math(f.read())
     images = typeset(formulas, work)
     html = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
@@ -135,7 +136,7 @@ def embed_figures(html: str) -> str:
     def embed(m: re.Match) -> str:
         with open(os.path.join(DOCS, m.group(1)), "rb") as f:
             return 'src="data:image/svg+xml;base64,' + base64.b64encode(f.read()).decode("ascii") + '"'
-    return re.sub(r'src="(figures/[^"]+\.svg)"', embed, html)
+    return re.sub(r'src="(figures/[^"]+\.svg)"', embed, html) if os.path.isdir(os.path.join(DOCS, "figures")) else html
 
 
 def absolute_links(html: str) -> str:
@@ -171,13 +172,15 @@ def print_pdf(html_path: str, pdf_path: str, work: str) -> None:
 
 
 def main() -> None:
-    langs = sys.argv[1:] or ["ja", "en"]
-    for lang in langs:
+    sources = sys.argv[1:] or [os.path.join(DOCS, f"theory.{lang}.md") for lang in ("ja", "en")]
+    for source in sources:
+        source = os.path.abspath(source)
+        lang = "en" if source.endswith(".en.md") else "ja"
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
-            html_path = os.path.join(work, f"theory.{lang}.html")
+            html_path = os.path.join(work, "doc.html")
             with open(html_path, "w", encoding="utf-8") as f:
-                f.write(to_html(lang, work))
-            pdf_path = os.path.join(DOCS, f"theory.{lang}.pdf")
+                f.write(to_html(source, lang, work))
+            pdf_path = source[:-3] + ".pdf"
             print_pdf(html_path, pdf_path, work)
             print("wrote", pdf_path)
 
