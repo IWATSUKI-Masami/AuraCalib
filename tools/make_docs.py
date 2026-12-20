@@ -95,13 +95,16 @@ def typeset(formulas: list[tuple[str, bool]], work: str) -> list[tuple[str, floa
               "\\begin{document}\n" + "\n".join(pages) + "\n\\end{document}\n")
     with open(os.path.join(work, "math.tex"), "w", encoding="utf-8") as f:
         f.write(source)
-    run(["latex", "-interaction=nonstopmode", "-halt-on-error", "math.tex"], work)
+    try:
+        run(["latex", "-interaction=nonstopmode", "-halt-on-error", "math.tex"], work)
+    except BuildError as e:
+        raise BuildError(latex_error(e.output, formulas)) from None
     run(["dvisvgm", "--no-fonts", "--page=1-", "-o", "math-%p.svg", "math.dvi"], work)
     with open(os.path.join(work, "math.log"), encoding="utf-8", errors="replace") as f:
         depths = [float(d) * PT_PER_TEX_PT for d in re.findall(r"MATHDEPTH:([0-9.]+)pt", f.read())]
     files = sorted(glob.glob(os.path.join(work, "math-*.svg")), key=lambda p: int(re.findall(r"(\d+)\.svg$", p)[0]))
     if len(files) != len(formulas) or len(depths) != len(formulas):
-        sys.exit(f"typeset {len(files)} pages and {len(depths)} depths for {len(formulas)} formulas")
+        raise BuildError(f"typeset {len(files)} pages and {len(depths)} depths for {len(formulas)} formulas")
     out = []
     for path, depth in zip(files, depths):
         with open(path, "rb") as f:
@@ -109,10 +112,36 @@ def typeset(formulas: list[tuple[str, bool]], work: str) -> list[tuple[str, floa
     return out
 
 
+class BuildError(Exception):
+    """A step of the build failed; [output] is what the tool printed."""
+
+    def __init__(self, message: str, output: str = "") -> None:
+        super().__init__(message)
+        self.output = output
+
+
 def run(command: list[str], cwd: str) -> None:
-    result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, errors="replace")
+    try:
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, errors="replace")
+    except OSError as e:
+        raise BuildError(f"could not run {command[0]}: {e}") from e
     if result.returncode != 0:
-        sys.exit(f"{command[0]} failed:\n{result.stdout[-3000:]}\n{result.stderr[-2000:]}")
+        output = result.stdout + result.stderr
+        raise BuildError(f"{command[0]} failed (exit {result.returncode}):\n{output[-3000:]}", output)
+
+
+def latex_error(output: str, formulas: list[tuple[str, bool]]) -> str:
+    """LaTeX's error, its line, and the formula of the document it came from (the one after the last typeset)."""
+    lines = output.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("!")), None)
+    if start is None:
+        return "latex failed:\n" + "\n".join(lines[-30:])
+    end = next((i for i in range(start, len(lines)) if re.match(r"l\.\d+", lines[i])), start + 3)
+    index = len(re.findall(r"MATHDEPTH:", "\n".join(lines[:start])))
+    where = ""
+    if index < len(formulas):
+        where = f"\nin formula {index + 1} of {len(formulas)}:\n  {formulas[index][0].strip()[:400]}"
+    return "latex failed:\n" + "\n".join(lines[start:end + 2]) + where
 
 
 def to_html(source: str, lang: str, work: str) -> str:
@@ -169,36 +198,52 @@ def absolute_links(html: str, source: str) -> str:
 def print_pdf(html_path: str, pdf_path: str, work: str) -> None:
     edge = next((p for p in EDGE_PATHS if os.path.exists(p)), None) or shutil.which("msedge")
     if edge is None:
-        sys.exit("Microsoft Edge not found")
+        raise BuildError("Microsoft Edge not found")
     # A fresh profile each time: Edge reuses an old render otherwise
     profile = os.path.join(work, "edge-profile")
-    if os.path.exists(pdf_path):
-        os.remove(pdf_path)
+    # Printed in the work folder first, so a failed print leaves the old PDF as it was
+    printed = os.path.join(work, "printed.pdf")
     run([edge, "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={profile}",
-         f"--print-to-pdf={pdf_path}", "file:///" + html_path.replace("\\", "/")], work)
+         f"--print-to-pdf={printed}", "file:///" + html_path.replace("\\", "/")], work)
     # Edge may return before the file is written: wait until its size stops changing
     size = -1
     for _ in range(PRINT_WAIT_STEPS):
         time.sleep(0.5)
-        now = os.path.getsize(pdf_path) if os.path.exists(pdf_path) else -1
+        now = os.path.getsize(printed) if os.path.exists(printed) else -1
         if now > 0 and now == size:
+            # Copied beside the PDF, then swapped in at once: the old PDF is never left half-written
+            staged = pdf_path + ".new"
+            shutil.copyfile(printed, staged)
+            os.replace(staged, pdf_path)
             return
         size = now
-    sys.exit(f"Edge wrote no PDF to {pdf_path}")
+    raise BuildError(f"Edge wrote no PDF for {pdf_path}")
 
 
 def main() -> None:
     sources = sys.argv[1:] or [os.path.join(DOCS, f"theory.{lang}.md") for lang in ("ja", "en")]
+    failed = []
     for source in sources:
         source = os.path.abspath(source)
-        lang = "en" if source.endswith(".en.md") else "ja"
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
-            html_path = os.path.join(work, "doc.html")
-            with open(html_path, "w", encoding="utf-8") as f:
-                f.write(to_html(source, lang, work))
-            pdf_path = source[:-3] + ".pdf"
-            print_pdf(html_path, pdf_path, work)
-            print("wrote", pdf_path)
+        try:
+            print("wrote", build(source))
+        except (BuildError, OSError, subprocess.CalledProcessError) as e:
+            failed.append(source)
+            print(f"\nFAILED {source} (its PDF was not updated)\n{e}\n", file=sys.stderr)
+    if failed:
+        sys.exit(f"{len(failed)} of {len(sources)} failed: " + ", ".join(os.path.basename(f) for f in failed))
+
+
+def build(source: str) -> str:
+    """Typesets [source] (Markdown) to the PDF beside it, and returns the PDF's path."""
+    lang = "en" if source.endswith(".en.md") else "ja"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
+        html_path = os.path.join(work, "doc.html")
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(to_html(source, lang, work))
+        pdf_path = source[:-3] + ".pdf"
+        print_pdf(html_path, pdf_path, work)
+        return pdf_path
 
 
 if __name__ == "__main__":
