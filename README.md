@@ -7,10 +7,11 @@ AURA のグラスのカメラ（前向き、1280×720）のレンズ（焦点距
 - パッケージ：`jp.smdlab.auracalib`（アプリ名「AURA カメラ校正」）
 - 普通の 2D アプリ。AURA では空間に浮く画面として開く
 - OpenCV 4.12（Maven の `org.opencv:opencv`、arm64 だけ）で ChArUco ボードを見つけ、`calibrateCamera` で解く
+- 理論と実装の解説（図・参考文献付き）：[日本語](docs/theory.ja.md)（[PDF](docs/theory.ja.pdf)）・[English](docs/theory.en.md)（[PDF](docs/theory.en.pdf)）
 
 ## 使い方
 
-1. ボード `../AuraSandbox/Docs/TekkyuAR_LensBoard_7x5_33mm.pdf`（TekkyuAR と同じ。7×5 マス、1 マス 33 mm、DICT_5X5_100）を
+1. ボード [docs/LensBoard_7x5_33mm.pdf](docs/LensBoard_7x5_33mm.pdf)（TekkyuAR と同じ。7×5 マス、1 マス 33 mm、DICT_5X5_100）を
    **実寸（100%）で印刷**し、平らな板に貼る（反ると誤差になる）
 2. アプリを開き「始める」を押す。画面にはカメラの映像が出る。**橙のワイヤーフレーム**が、ボードを置いてほしい位置と向き
 3. ボードを持って動かす。カメラが見ているボードが**青い枠**で出る。橙の枠に重なると緑になる。そのまま止めると、下の帯が伸びる。
