@@ -108,11 +108,35 @@ def write_lines(ax, x, y, lines, step=0.36, size=9.5):
 SKIN = "#f6e3d3"
 SKIN_EDGE = "#b9805a"
 HAIR = "#4a3b33"
-PROFILE = [(-0.55, -1.45), (-0.5, -0.95), (-0.78, -0.5), (-0.95, 0.0), (-0.9, 0.5), (-0.6, 0.9), (-0.1, 1.1), (0.4, 1.0),
-           (0.72, 0.72), (0.84, 0.38), (0.8, 0.22), (0.84, 0.1), (1.04, -0.2), (0.9, -0.3), (0.92, -0.42), (0.86, -0.5),
-           (0.89, -0.6), (0.8, -0.8), (0.55, -0.92), (0.38, -1.0), (0.36, -1.45)]
-HAIR_LINE = [(-0.95, 0.0), (-0.9, 0.5), (-0.6, 0.9), (-0.1, 1.1), (0.4, 1.0), (0.72, 0.72), (0.66, 0.6), (0.3, 0.78),
-             (-0.2, 0.75), (-0.55, 0.45), (-0.62, 0.05), (-0.75, -0.3)]
+SHIRT = "#cdd8e4"
+SHIRT_EDGE = "#7d8fa3"
+# A head and shoulders seen from the side, facing +x (units of the head's radius); smoothed by smooth() below
+PROFILE = [(-0.55, -0.95), (-0.72, -0.55), (-0.88, -0.15), (-0.92, 0.3), (-0.75, 0.72), (-0.4, 1.0), (0.05, 1.1),
+           (0.45, 1.0), (0.7, 0.75), (0.8, 0.45), (0.8, 0.3), (0.74, 0.2), (0.8, 0.08), (0.98, -0.17), (0.95, -0.24),
+           (0.84, -0.28), (0.86, -0.4), (0.82, -0.47), (0.85, -0.55), (0.78, -0.66), (0.8, -0.78), (0.68, -0.9),
+           (0.42, -0.95), (0.38, -1.25), (0.5, -1.45), (0.85, -1.62), (0.95, -1.95), (-1.15, -1.95), (-1.05, -1.55),
+           (-0.72, -1.35), (-0.56, -1.15)]
+SHIRT_LINE = [(0.4, -1.32), (0.5, -1.45), (0.85, -1.62), (0.95, -1.95), (-1.15, -1.95), (-1.05, -1.55), (-0.72, -1.35),
+              (-0.55, -1.18), (-0.2, -1.22), (0.15, -1.32)]
+HAIR_LINE = [(-0.72, -0.55), (-0.88, -0.15), (-0.92, 0.3), (-0.75, 0.72), (-0.4, 1.0), (0.05, 1.1), (0.45, 1.0),
+             (0.64, 0.8), (0.5, 0.72), (0.15, 0.7), (-0.08, 0.5), (-0.04, 0.22), (-0.2, 0.2), (-0.4, 0.28),
+             (-0.5, -0.1), (-0.6, -0.45)]
+
+
+def smooth(points, closed=True, n=12):
+    """A Catmull-Rom curve through [points]."""
+    p = np.asarray(points, dtype=float)
+    if closed:
+        p = np.vstack([p[-1], p, p[0], p[1]])
+    else:
+        p = np.vstack([p[0], p, p[-1]])
+    out = []
+    for i in range(1, len(p) - 2):
+        p0, p1, p2, p3 = p[i - 1], p[i], p[i + 1], p[i + 2]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t ** 2
+                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    return out
 
 
 def hull(points):
@@ -130,17 +154,26 @@ def hull(points):
 
 
 def profile_head(ax, centre, size):
-    """A head seen from the side, facing right: returns where its eye and ear are."""
-    cx, cy = centre
-    to = lambda pts: [(cx + x * size, cy + y * size) for x, y in pts]  # noqa: E731
-    ax.add_patch(Polygon(to(PROFILE), closed=False, fc=SKIN, ec=SKIN_EDGE, lw=1.4))
-    ax.add_patch(Polygon(to(HAIR_LINE), closed=True, fc=HAIR, ec=HAIR, lw=1.0))
-    ear = np.array([cx - 0.12 * size, cy - 0.05 * size])
+    """A head and shoulders seen from the side, facing right: returns where its eye and ear are."""
     from matplotlib.patches import Ellipse
-    ax.add_patch(Ellipse(tuple(ear), 0.22 * size, 0.36 * size, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
-    ax.plot(*zip(*to([(0.62, 0.28), (0.78, 0.3)])), color=HAIR, lw=1.6)
-    ax.plot(*zip(*to([(0.79, -0.46), (0.9, -0.47)])), color="#b5524a", lw=1.2)
-    return np.array([cx + 0.7 * size, cy + 0.12 * size]), ear
+    cx, cy = centre
+
+    def to(pts):
+        return [(cx + x * size, cy + y * size) for x, y in pts]
+
+    ax.add_patch(Polygon(smooth(to(PROFILE)), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
+    ax.add_patch(Polygon(smooth(to(SHIRT_LINE)), closed=True, fc=SHIRT, ec=SHIRT_EDGE, lw=1.2))
+    ax.add_patch(Polygon(smooth(to(HAIR_LINE)), closed=True, fc=HAIR, ec=HAIR, lw=0.8))
+    ear = np.array([cx - 0.2 * size, cy - 0.02 * size])
+    ax.add_patch(Ellipse(tuple(ear), 0.2 * size, 0.34 * size, angle=-12, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
+    ax.plot(*zip(*smooth(to([(-0.16, 0.08), (-0.24, 0.04), (-0.24, -0.08), (-0.17, -0.1)]), closed=False)),
+            color=SKIN_EDGE, lw=0.8)
+    ax.plot(*zip(*smooth(to([(0.55, 0.31), (0.66, 0.34), (0.78, 0.32)]), closed=False)), color=HAIR, lw=1.8)
+    ax.plot(*zip(*smooth(to([(0.6, 0.17), (0.68, 0.19), (0.74, 0.16)]), closed=False)), color="#3b2a20", lw=1.0)
+    ax.plot(*zip(*smooth(to([(0.86, -0.25), (0.82, -0.22), (0.8, -0.18)]), closed=False)), color=SKIN_EDGE, lw=0.9)
+    ax.plot(*zip(*smooth(to([(0.83, -0.47), (0.76, -0.47), (0.72, -0.45)]), closed=False)), color="#b5524a", lw=1.1)
+    ax.plot(*zip(*smooth(to([(0.5, -0.9), (0.52, -1.05)]), closed=False)), color=SKIN_EDGE, lw=0.7, alpha=0.6)
+    return np.array([cx + 0.68 * size, cy + 0.14 * size]), ear
 
 
 def face(ax, c, h, r):
@@ -154,9 +187,21 @@ def face(ax, c, h, r):
     def seen(n):
         return n[2] > -0.15
 
-    rim = [flat(c + (x * np.cos(t) + y * 1.12 * np.sin(t)) * r * np.cos(p) + (front * r * 0.95) * np.sin(p))
-           for t in np.linspace(0, 2 * np.pi, 40) for p in np.linspace(-np.pi / 2, np.pi / 2, 9)]
-    ax.add_patch(Polygon(hull(rim), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3, alpha=0.95))
+    def ring(dy, half_x, half_z, dz=0.0, n=40):
+        return [flat(on(half_x * np.cos(t), dy, dz + half_z * np.sin(t))) for t in np.linspace(0, 2 * np.pi, n)]
+
+    shoulders = (ring(-1.12, 0.8, 0.42, -0.1) + ring(-1.22, 1.3, 0.5, -0.1) + ring(-1.36, 1.6, 0.58, -0.1)
+                 + ring(-1.6, 1.72, 0.62, -0.1) + ring(-2.0, 1.62, 0.6, -0.1))
+    ax.add_patch(Polygon(hull(shoulders), closed=True, fc=SHIRT, ec=SHIRT_EDGE, lw=1.2, alpha=0.95))
+    neck = ring(-0.55, 0.4, 0.4, -0.1) + ring(-1.25, 0.46, 0.44, -0.1)
+    ax.add_patch(Polygon(hull(neck), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
+    rim = []
+    for t in np.linspace(0, 2 * np.pi, 48):
+        for p in np.linspace(-np.pi / 2, np.pi / 2, 11):
+            dy = 1.12 * np.sin(p)
+            narrow = 1.0 - 0.22 * max(0.0, -np.sin(p))
+            rim.append(flat(on(np.cos(t) * np.cos(p) * narrow * 0.92, dy, np.sin(t) * np.cos(p) * 0.98 * narrow)))
+    ax.add_patch(Polygon(hull(rim), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
     cap = [flat(on(np.cos(t) * np.cos(p), 1.12 * np.sin(p), np.sin(t) * np.cos(p) * 0.95))
            for t in np.linspace(0, 2 * np.pi, 40) for p in np.linspace(np.radians(38), np.pi / 2, 6)]
     cap += [flat(on(np.cos(t) * 0.97, 0.45 - 0.75 * max(0.0, -np.sin(t)), np.sin(t) * 0.9)) for t in np.linspace(np.pi * 1.1, np.pi * 1.9, 20)]
@@ -170,8 +215,8 @@ def face(ax, c, h, r):
         for side in (-1, 1):
             brow = [flat(on(side * a, 0.34, 0.88)) for a in (0.18, 0.42)]
             ax.plot(*zip(*brow), color=HAIR, lw=1.5)
-        nose = [flat(on(0, 0.15, 0.95)), flat(on(0, -0.2, 1.2)), flat(on(0.1, -0.27, 1.0)), flat(on(-0.1, -0.27, 1.0))]
-        ax.add_patch(Polygon([nose[0], nose[1], nose[2]], closed=True, fc="#eecfb8", ec=SKIN_EDGE, lw=0.9))
+        nose = [flat(on(0.02, 0.12, 0.97)), flat(on(0.05, -0.12, 1.1)), flat(on(0.0, -0.24, 1.12)), flat(on(-0.1, -0.26, 1.0))]
+        ax.plot(*zip(*smooth(nose, closed=False)), color=SKIN_EDGE, lw=1.0)
         mouth = [flat(on(a, -0.52, 0.9)) for a in (-0.18, 0.0, 0.18)]
         ax.plot(*zip(*mouth), color="#b5524a", lw=1.3)
         chin = [flat(on(a, -0.95, 0.6)) for a in (-0.25, 0.0, 0.25)]
