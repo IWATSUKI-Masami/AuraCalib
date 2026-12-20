@@ -26,7 +26,6 @@ EDGE_PATHS = [
 DISPLAY = re.compile(r"^\$\$\n(.*?)\n\$\$$", re.S | re.M)
 INLINE = re.compile(r"(?<![\\$])\$(?!\$)(.+?)(?<!\\)\$")
 CODE = re.compile(r"(`+)(.+?)\1")
-REPO = "https://github.com/IWATSUKI-Masami/AuraCalib/blob/main/"
 PT_PER_TEX_PT = 72 / 72.27
 PRINT_WAIT_STEPS = 60
 
@@ -86,6 +85,8 @@ def split_math(text: str) -> tuple[str, list[tuple[str, bool]]]:
 
 def typeset(formulas: list[tuple[str, bool]], work: str) -> list[tuple[str, float]]:
     """Each formula as SVG (a data URL) and its depth below the baseline in pt."""
+    if not formulas:
+        return []
     pages = []
     for tex, display in formulas:
         body = f"$\\displaystyle {tex}$" if display else f"${tex}$"
@@ -124,29 +125,44 @@ def to_html(source: str, lang: str, work: str) -> str:
         if display:
             html = html.replace(f"<p>{token}</p>", f'<div class="eq"><img class="math" src="{url}"></div>')
         html = html.replace(token, f'<img class="math" style="vertical-align:-{depth:.2f}pt" src="{url}">')
-    html = absolute_links(embed_figures(html))
+    html = absolute_links(embed_figures(html, os.path.dirname(source)), source)
     title = re.search(r"<h1>(.*?)</h1>", html, re.S)
     return (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">'
             f"<title>{title.group(1) if title else 'AuraCalib'}</title>"
             f"<style>{CSS % {'font': FONTS[lang]}}</style></head><body>{html}</body></html>")
 
 
-def embed_figures(html: str) -> str:
-    """Figures as data URLs: the PDF then holds no path of this computer."""
+def embed_figures(html: str, base: str) -> str:
+    """Figures (beside the source, in figures/) as data URLs: the PDF then holds no path of this computer."""
     def embed(m: re.Match) -> str:
-        with open(os.path.join(DOCS, m.group(1)), "rb") as f:
+        with open(os.path.join(base, m.group(1)), "rb") as f:
             return 'src="data:image/svg+xml;base64,' + base64.b64encode(f.read()).decode("ascii") + '"'
-    return re.sub(r'src="(figures/[^"]+\.svg)"', embed, html) if os.path.isdir(os.path.join(DOCS, "figures")) else html
+    return re.sub(r'src="(figures/[^"]+\.svg)"', embed, html)
 
 
-def absolute_links(html: str) -> str:
-    """Links between the repository's files, as links to it on GitHub."""
+def repository(source: str) -> tuple[str, str]:
+    """The source's repository: its folder here, and its files' address on GitHub (from the remote "origin")."""
+    folder = os.path.dirname(source)
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True, check=True).stdout.strip()
+
+    url = re.sub(r"\.git$", "", git("remote", "get-url", "origin"))
+    url = re.sub(r"^git@github\.com:", "https://github.com/", url)
+    return git("rev-parse", "--show-toplevel"), f"{url}/blob/main/"
+
+
+def absolute_links(html: str, source: str) -> str:
+    """Links to the repository's files, as links to them on GitHub (to the PDF of a Markdown file that has one)."""
+    if not re.search(r'href="(?!https?:|#)', html):
+        return html
+    root, base = repository(source)
+
     def link(m: re.Match) -> str:
-        target = m.group(1)
-        path = os.path.normpath(os.path.join("docs", target)).replace("\\", "/")
-        if target.endswith("theory.ja.md") or target.endswith("theory.en.md"):
-            path = path[:-3] + ".pdf"
-        return f'href="{REPO}{path}"'
+        target = os.path.normpath(os.path.join(os.path.dirname(source), m.group(1)))
+        if target.endswith(".md") and os.path.exists(target[:-3] + ".pdf"):
+            target = target[:-3] + ".pdf"
+        return f'href="{base}{os.path.relpath(target, root).replace(os.sep, "/")}"'
     return re.sub(r'href="(?!https?:|#)([^"]+)"', link, html)
 
 

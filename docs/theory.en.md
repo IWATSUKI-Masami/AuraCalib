@@ -59,6 +59,30 @@ Transforms apply from right to left. For example, $T_{H \to W}\,T_{C \to H}$ goe
 
 *Figure 2. Frames and transforms. $T_{B \to C}$ comes from each image and $T_{H \to W}$ from the glasses' tracking. The unknown is $X = T_{C \to H}$.*
 
+### 2.1 From a point in the world to a pixel
+
+All of calibration is a model of how **a 3-D point in the world is projected to a 2-D point (a pixel) in an image or on a display** (Figure 2b).
+
+$$
+\begin{pmatrix} u \\ v \end{pmatrix} = \pi_{K,\mathbf{d}}\!\left( X^{-1} H^{-1}\, \mathbf{p}_W \right)
+$$
+
+A point in the world $\mathbf{p}_W$ goes to the head's axes by the head's pose $H$, to the camera's axes by the camera's place $X$, and last to the pixel $(u, v)$ by the lens $\pi_{K,\mathbf{d}}$ (§3).
+This last step, from 3-D to 2-D, loses the depth.
+So one pixel only says "somewhere along this direction"; the distance is known only from a thing of known size in view, such as the board (§6).
+
+The glasses' display has the same form: a point in the head's axes becomes a pixel on the display, for each eye, through the eye's place $E$ and the display's projection.
+To overlay what the camera sees, walk the top row (the camera) back to the point in the world, then draw it by the bottom row (the display).
+If any one step is off, the overlay is off.
+
+- ① Lens calibration (§4) finds $K, \mathbf{d}$.
+- ② Hand–eye calibration (§7) finds $X$.
+- ③ Display calibration finds $E$ and the display's projection. On AURA the system does it (§8).
+
+![From a point in the world to a pixel](figures/projection.en.svg)
+
+*Figure 2b. From a point in the world to a pixel. The top row is the camera, the bottom row the display; ①②③ are the calibrations that set each step.*
+
 ---
 
 ## 3. The lens model
@@ -270,12 +294,21 @@ $$
 A\,X = X\,B, \qquad A = H_j^{-1} H_i, \quad B = B_j\, B_i^{-1}
 $$
 
-$A$ is how the head moved between the two views, and $B$ is how the camera moved, as seen through the board (Figure 8).
+$A$ is how the head moved between the two views, and $B$ is how the camera moved, as seen through the board (Figures 8a and 8b).
 In robot terms, the head is the "gripper", the world the "base", and the board the "target".
+
+Figure 8a draws these transforms as a scene.
+Each arrow maps points in its tail's axes to its head's: board → camera ($B_i$) → head ($X$) → world ($H_i$).
+Wherever the head is, the path ends at the same board, fixed to the wall, so the two paths are equal.
+Multiplying both sides by $H_j^{-1}$ on the left and $B_i^{-1}$ on the right gives $AX = XB$.
+
+![The transforms of hand–eye calibration](figures/handeye_scene.en.svg)
+
+*Figure 8a. The transforms of hand–eye calibration. The head (and the camera) at two places, $i$ and $j$, looking at a board that stands still.*
 
 ![Hand–eye calibration](figures/handeye.en.svg)
 
-*Figure 8. Two views of a board that stands still tie the head's motion $A$ to the camera's motion $B$ through $X$.*
+*Figure 8b. Two views of a board that stands still tie the head's motion $A$ to the camera's motion $B$ through $X$.*
 
 ### 7.2 Park and Martin's solution
 
