@@ -191,3 +191,7 @@ python tools/calibrate_lens.py simulate                       # スクリプト�
 & $adb shell am start -n jp.smdlab.auracalib/.MainActivity
 & $adb logcat -s AuraCalib
 ```
+
+## ライセンス
+
+[MIT](LICENSE)。OpenCV（Apache 2.0）など、使っているライブラリはそれぞれのライセンスに従う。
