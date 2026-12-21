@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(button("始める") { run.start() })
+            addView(button("フィルムで始める") { run.start(CalibrationTargets.FILM) })
             addView(button("この位置を飛ばす") { run.skip() })
             addView(button("ここまでで計算") { run.finishNow() })
             addView(button("確認") { run.toggleCheck() })

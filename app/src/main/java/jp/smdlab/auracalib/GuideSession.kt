@@ -79,8 +79,13 @@ class GuideSession(private val count: Int) {
         const val TILT = 0.10
         /** How much the board's size may differ, in log. */
         const val SIZE = 0.15
-        /** A new view must have moved this far (share of the diagonal) from the last view taken. */
+        /**
+         * A new view must have moved this far from the last view taken: this share of the frame's diagonal, or of the
+         * sheet's own diagonal in the image when that is less. Tilting a sheet in place moves its corners less than
+         * the frame's share (a small film, or the board turned 35 degrees in the middle), and is a new view all the same.
+         */
         const val NEW_VIEW = 0.08
+        const val NEW_VIEW_OF_SHEET = 0.08
         /** How far a corner may move between frames and still count as held still. */
         const val STILL = 0.006
         const val HOLD_NANOS = 700_000_000L
@@ -94,7 +99,9 @@ class GuideSession(private val count: Int) {
             if (size < -SIZE) return Miss.TOO_FAR
             if (abs(ln(ratio(turned, 3, 1)) - ln(ratio(goal, 3, 1))) > TILT) return Miss.TILT
             if (abs(ln(ratio(turned, 0, 2)) - ln(ratio(goal, 0, 2))) > TILT) return Miss.TILT
-            if (lastTaken != null && offBy(aligned(lastTaken, seen), seen) < NEW_VIEW * diagonal) return Miss.SAME_AS_LAST
+            // The sheet's size from the goal, which the view matches by now (and is steadier than the view itself)
+            val newView = minOf(NEW_VIEW * diagonal, NEW_VIEW_OF_SHEET * maxOf(distance(goal[0], goal[2]), distance(goal[1], goal[3])))
+            if (lastTaken != null && offBy(aligned(lastTaken, seen), seen) < newView) return Miss.SAME_AS_LAST
             return null
         }
 

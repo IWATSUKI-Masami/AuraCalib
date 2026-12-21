@@ -30,6 +30,20 @@ It can also record raw camera frames for use on a PC.
 - If the frame is hard to follow, check that the board isn't too close to the camera. Moving your head to look at the image also turns the camera.
   Keep your head still and move the board instead.
 
+### With the small film instead of the board ("Start with film" (フィルムで始める))
+
+The lens can also be measured with a small film of ArUco markers, for when no board is at hand:
+3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at actual size on a flat sheet.
+A film with some markers missing works too (each view needs 6 or more).
+
+1. Press "Start with film". **Hold the film sideways** (its long side left–right). The orange frames are smaller and nearer than the board's (20–40 cm).
+2. 19 poses: five tilts in the middle, the four corners, the four edges, four in between, far and near. Keep your head still and move the film; keep fingers off the markers.
+3. It is computed and saved as with the board. lens.json's `board` says which was used, and the images are kept in `calibrations/<time>-film/`.
+
+The film's corners are less sharp than the board's chessboard corners, and it is smaller, so expect about three times the board's error:
+on synthetic PC images, 19 views of the film found the focal length within 0.1–0.3 % and the image centre within 2 px (the board: within 0.1 %).
+Check the result with the line drawing ("Check").
+
 ## Checking the calibration (the "Check" (確認) button)
 
 After calibrating, press "Check" to test the saved values on the live image. Each press cycles
@@ -173,13 +187,16 @@ The format of lens.json (the same as the PC's `tools/calibrate_lens.py` and Puck
 & $adb pull /sdcard/Android/data/jp.smdlab.auracalib/files/calibrations
 python tools/calibrate_lens.py calibrations/<time>          # the device's computation on a PC; writes lens.json
 & $adb push calibrations/<time>/lens.json /sdcard/Android/data/jp.smdlab.auracalib/files/lens.json   # make the device use the PC's result
-python tools/calibrate_lens.py simulate                       # self-test of the script (synthetic images)
+python tools/calibrate_lens.py calibrations/<time>-film     # the film's images (a folder named *-film, or add --film)
+python tools/calibrate_lens.py simulate                       # self-test of the script (synthetic images; "simulate film" for the film)
 ```
 
 ## Not yet available
 
 - A display to **check the alignment by eye** (draw a frame in space on the board and see whether it overlaps the real one). Drawing in space needs SceneCore, so this is
   checked in the PuckPhone host (the side that overlays a panel on the puck).
+- A printable PDF of the film (its layout is above; for now, print the markers yourself).
+- Eye–camera alignment with the film (it uses the board).
 - Fine-tuning to the user's own eyes (SPAAM: aligning displayed points with real marks). To be added if the check above still shows an offset.
 
 ## Build

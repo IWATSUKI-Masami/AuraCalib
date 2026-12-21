@@ -5,9 +5,9 @@ import kotlin.math.sin
 import kotlin.math.tan
 
 /**
- * Where to hold the lens board, one place after another, so the views cover the whole frame
- * and many tilts (what calibration needs; the edges of the frame matter most, as the lens bends
- * them). Each target is drawn as a wireframe of the board over the camera image.
+ * Where to hold the lens board (or the small film of markers), one place after another, so the views
+ * cover the whole frame and many tilts (what calibration needs; the edges of the frame matter most, as
+ * the lens bends them). Each target is drawn as a wireframe of the sheet over the camera image.
  */
 object CalibrationTargets {
 
@@ -44,6 +44,20 @@ object CalibrationTargets {
 
     data class Point(val x: Double, val y: Double)
 
+    /**
+     * A flat printed sheet to calibrate with: its outline as held (landscape, [widthMm] x [heightMm], x right and
+     * y down from its top-left), the lines drawn inside its wireframe, the places to hold it, and how it is
+     * named to the user ([label]) and in lens.json ([description]).
+     */
+    class Sheet(
+        val label: String,
+        val description: String,
+        val widthMm: Double,
+        val heightMm: Double,
+        val insideLines: List<Pair<Point, Point>>,
+        val targets: List<Target>,
+    )
+
     val ALL: List<Target> = listOf(
         Target("中央・正面", 0.5, 0.5, 0.0, 0.0, 520.0),
         Target("中央・右端を奥へ", 0.5, 0.5, 35.0, 0.0, 520.0),
@@ -62,20 +76,66 @@ object CalibrationTargets {
         Target("中央・近く", 0.5, 0.5, -10.0, 10.0, 400.0),
     )
 
-    /** The board's grid lines (the outline first) as segments in pixels of a [width] x [height] frame. */
-    fun wireframe(target: Target, lens: Lens, width: Int, height: Int): List<Pair<Point, Point>> {
-        val project = projector(target, lens, width, height)
-        val w = BOARD_COLUMNS * SQUARE_MM
-        val h = BOARD_ROWS * SQUARE_MM
+    /** The board's squares: its inner grid lines. */
+    private val BOARD_LINES: List<Pair<Point, Point>> =
+        (1 until BOARD_COLUMNS).map { Point(it * SQUARE_MM, 0.0) to Point(it * SQUARE_MM, BOARD_ROWS * SQUARE_MM) } +
+            (1 until BOARD_ROWS).map { Point(0.0, it * SQUARE_MM) to Point(BOARD_COLUMNS * SQUARE_MM, it * SQUARE_MM) }
+
+    val BOARD = Sheet("ボード", "TekkyuAR ChArUco 7x5, 33 mm squares, DICT_5X5_100",
+        BOARD_COLUMNS * SQUARE_MM, BOARD_ROWS * SQUARE_MM, BOARD_LINES, ALL)
+
+    /** The film's markers: lines through the gaps between them. */
+    private val FILM_LINES: List<Pair<Point, Point>> =
+        (1 until FilmLayout.COLUMNS).map { c ->
+            val x = c * FilmLayout.PITCH_MM - FilmLayout.GAP_MM / 2
+            Point(x, 0.0) to Point(x, FilmLayout.HEIGHT_MM)
+        } + (1 until FilmLayout.ROWS).map { r ->
+            val y = r * FilmLayout.PITCH_MM - FilmLayout.GAP_MM / 2
+            Point(0.0, y) to Point(FilmLayout.WIDTH_MM, y)
+        }
+
+    /**
+     * Where to hold the film, held sideways: smaller than the board, so nearer (20-40 cm) and in more places, the
+     * corners and edges of the frame each with its own view.
+     */
+    val FILM_TARGETS: List<Target> = listOf(
+        Target("中央・正面", 0.5, 0.5, 0.0, 0.0, 260.0),
+        Target("中央・右端を奥へ", 0.5, 0.5, 40.0, 0.0, 260.0),
+        // Tipping a film 5 cm wide top or bottom away moves its corners little, so the two are not one after the other
+        Target("中央・上端を奥へ", 0.5, 0.5, 0.0, 40.0, 260.0),
+        Target("中央・左端を奥へ", 0.5, 0.5, -40.0, 0.0, 260.0),
+        Target("中央・下端を奥へ", 0.5, 0.5, 0.0, -40.0, 260.0),
+        Target("左上の隅", 0.17, 0.15, -20.0, 20.0, 300.0),
+        Target("右上の隅", 0.83, 0.15, 20.0, 20.0, 300.0),
+        Target("右下の隅", 0.83, 0.85, 20.0, -20.0, 300.0),
+        Target("左下の隅", 0.17, 0.85, -20.0, -20.0, 300.0),
+        Target("上の縁", 0.5, 0.13, 0.0, 20.0, 300.0),
+        Target("右の縁", 0.86, 0.5, 20.0, 0.0, 300.0),
+        Target("下の縁", 0.5, 0.87, 0.0, -20.0, 300.0),
+        Target("左の縁", 0.14, 0.5, -20.0, 0.0, 300.0),
+        Target("左上", 0.32, 0.3, 25.0, -15.0, 240.0),
+        Target("右上", 0.68, 0.3, -25.0, -15.0, 240.0),
+        Target("右下", 0.68, 0.7, -25.0, 15.0, 240.0),
+        Target("左下", 0.32, 0.7, 25.0, 15.0, 240.0),
+        Target("中央・遠く", 0.5, 0.5, 15.0, 15.0, 400.0),
+        Target("中央・近く", 0.5, 0.5, -15.0, 15.0, 200.0),
+    )
+
+    val FILM = Sheet("フィルム", "ArUco film 3x7, 15 mm markers 2.5 mm apart, DICT_4X4_100, ids 50-70",
+        FilmLayout.WIDTH_MM, FilmLayout.HEIGHT_MM, FILM_LINES, FILM_TARGETS)
+
+    /** The sheet's outline (first) and inside lines as segments in pixels of a [width] x [height] frame. */
+    fun wireframe(target: Target, lens: Lens, width: Int, height: Int, sheet: Sheet = BOARD): List<Pair<Point, Point>> {
+        val project = projector(target, lens, width, height, sheet)
+        val w = sheet.widthMm
+        val h = sheet.heightMm
         val outline = listOf(0.0 to 0.0, w to 0.0, w to h, 0.0 to h).map { project(it.first, it.second) }
-        val segments = outline.indices.map { outline[it] to outline[(it + 1) % 4] }.toMutableList()
-        for (c in 1 until BOARD_COLUMNS) segments += project(c * SQUARE_MM, 0.0) to project(c * SQUARE_MM, h)
-        for (r in 1 until BOARD_ROWS) segments += project(0.0, r * SQUARE_MM) to project(w, r * SQUARE_MM)
-        return segments
+        return outline.indices.map { outline[it] to outline[(it + 1) % 4] } +
+            sheet.insideLines.map { (a, b) -> project(a.x, a.y) to project(b.x, b.y) }
     }
 
-    /** Board millimetres (x right, y down from its top-left) to frame pixels. */
-    private fun projector(target: Target, lens: Lens, width: Int, height: Int): (Double, Double) -> Point {
+    /** Sheet millimetres (x right, y down from its top-left) to frame pixels. */
+    private fun projector(target: Target, lens: Lens, width: Int, height: Int, sheet: Sheet): (Double, Double) -> Point {
         val scale = width / (2 * lens.cx) // the lens may be for another size of the same frame
         val fx = lens.fx * scale
         val fy = lens.fy * scale
@@ -86,8 +146,8 @@ object CalibrationTargets {
         val y0 = (target.y * height - cy) / fy * z0
         val turn = Math.toRadians(target.turnDeg)
         val tip = Math.toRadians(target.tipDeg)
-        val halfW = BOARD_COLUMNS * SQUARE_MM / 2
-        val halfH = BOARD_ROWS * SQUARE_MM / 2
+        val halfW = sheet.widthMm / 2
+        val halfH = sheet.heightMm / 2
         return { bx, by ->
             // camera: x right, y down, z ahead. Turn about y, then tip about x.
             val px = bx - halfW

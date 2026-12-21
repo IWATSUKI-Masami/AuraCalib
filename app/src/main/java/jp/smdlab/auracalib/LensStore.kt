@@ -116,7 +116,7 @@ class LensStore(context: Context) {
      * Saves [fit] in history, and as the lens for every app (atomically: a reader never sees half a
      * file) unless it looks wrong; then the lens in use stays. Returns why it was not used, or null.
      */
-    fun save(fit: LensFit, cameraId: String?): String? {
+    fun save(fit: LensFit, cameraId: String?, board: String): String? {
         val now = System.currentTimeMillis()
         val json = JSONObject().apply {
             put("imageSize", JSONArray(listOf(fit.width, fit.height)))
@@ -134,7 +134,7 @@ class LensStore(context: Context) {
             put("device", Build.MODEL)
             put("cameraId", cameraId ?: JSONObject.NULL)
             put("source", "AuraCalib")
-            put("board", "TekkyuAR ChArUco 7x5, 33 mm squares, DICT_5X5_100")
+            put("board", board)
         }
         val problem = problem(fit.fx, fit.fy, fit.cx, fit.cy, fit.width, fit.height, fit.rmsPx)
         problem?.let { json.put("rejected", it) }

@@ -30,8 +30,12 @@ class CalibrationRun(
     class WorldBoard(val panelToWorld: Rigid?, val text: String)
 
     private val detector by lazy { BoardDetector() }
+    private val filmDetector by lazy { FilmDetector() }
     private val fitter = Executors.newSingleThreadExecutor()
-    private val targets = CalibrationTargets.ALL
+    /** What the guide asks to be held: the board, or the film (camera thread only, set by [start]). */
+    private var sheet = CalibrationTargets.BOARD
+    private val targets get() = sheet.targets
+    private val finder: SheetFinder get() = if (sheet === CalibrationTargets.FILM) filmDetector else detector
 
     private var session: GuideSession? = null
     private val views = ArrayList<BoardView>()
@@ -74,7 +78,7 @@ class CalibrationRun(
             showCheckInWorld(c)
             return
         }
-        val seen = runCatching { detector.find(frame) }.getOrElse {
+        val seen = runCatching { finder.find(frame) }.getOrElse {
             log("検出に失敗: $it")
             null
         }
@@ -83,12 +87,12 @@ class CalibrationRun(
             if (frames % PREVIEW_EVERY != 0) return
             show(Overlay(preview(frame), frame.width, frame.height, emptyList(), seen?.outline, false, 0.0,
                 if (fitting) "計算中…" else "「始める」でガイドを開始",
-                if (seen != null) "ボードが見えています（${seen.imagePx.size} 角）" else "ボードを見せると青い枠が出ます"))
+                if (seen != null) "${sheet.label}が見えています（${seen.imagePx.size} 角）" else "${sheet.label}を見せると青い枠が出ます"))
             return
         }
         val target = targets[s.index]
         val lens = lensFor(frame.width, frame.height)
-        val wire = CalibrationTargets.wireframe(target, lens, frame.width, frame.height)
+        val wire = CalibrationTargets.wireframe(target, lens, frame.width, frame.height, sheet)
         val goal = wire.take(4).map { it.first }
         val step = s.update(seen?.outline, goal, hypot(frame.width.toDouble(), frame.height.toDouble()), frame.nanos)
         if (step is Step.Taken && seen != null) {
@@ -100,9 +104,9 @@ class CalibrationRun(
         }
         if (step !is Step.Taken && frames % PREVIEW_EVERY != 0) return
         val hint = when (step) {
-            Step.NoBoard -> "ボードをカメラに見せる"
+            Step.NoBoard -> "${sheet.label}をカメラに見せる"
             is Step.Off -> when (step.miss) {
-                GuideSession.Miss.PLACE -> "ボードを橙の枠に重ねる"
+                GuideSession.Miss.PLACE -> "${sheet.label}を橙の枠に重ねる"
                 GuideSession.Miss.TILT -> "位置は合っている。傾きを橙の枠に合わせる"
                 GuideSession.Miss.TOO_NEAR -> "近すぎる。少し離す"
                 GuideSession.Miss.TOO_FAR -> "遠すぎる。少し近づける"
@@ -112,7 +116,7 @@ class CalibrationRun(
             is Step.Taken -> "採用。次の位置へ"
             Step.Done -> "計算中…"
         }
-        val shown = if (s.isDone) emptyList() else CalibrationTargets.wireframe(targets[s.index], lens, frame.width, frame.height)
+        val shown = if (s.isDone) emptyList() else CalibrationTargets.wireframe(targets[s.index], lens, frame.width, frame.height, sheet)
         val title = if (s.isDone) "全 ${targets.size} か所 完了" else "${s.index + 1}/${targets.size}  ${targets[s.index].label}"
         show(Overlay(preview(frame), frame.width, frame.height, shown, seen?.outline,
             step is Step.Holding || step is Step.Taken, (step as? Step.Holding)?.progress ?: 0.0, title, hint))
@@ -192,6 +196,7 @@ class CalibrationRun(
         check = LensCheck(lens, detector, log)
         cameraToHead = store.cameraToHead()
         log("確認：歪み補正ありの線画。直線が白い補助線に沿うか、ボードに橙の枠が重なるかを見る")
+        if (sheet === CalibrationTargets.FILM) log("（ボードとの照合はボードでだけ。フィルムで測ったレンズは、線画の直線で確かめる）")
         log(if (cameraToHead != null) "目で確認：ボードを見ると、校正値で計算した位置に橙のマス目が空間に出る。実物のボードに重なれば合っている"
             else "目とカメラの位置合わせがまだなので、空間には描かない（窓の中だけで確認）")
     }
@@ -203,15 +208,20 @@ class CalibrationRun(
         cameraToHead = null
     }
 
-    fun start() = feed().handler.post {
+    /** Starts the guide for [with]: the board (the default), or the film. */
+    fun start(with: CalibrationTargets.Sheet = CalibrationTargets.BOARD) = feed().handler.post {
         stopCheck()
         stopEye()
+        sheet = with
         session = GuideSession(targets.size)
         views.clear()
         drawLens = null
         fitted = false
-        viewsFolder = File(feed().root.parentFile, "calibrations/" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()))
-        log("ガイド開始：橙の枠にボードを重ねて止めると、自動で次へ進みます")
+        // The film's views are marked in the folder's name, so tools/calibrate_lens.py knows what to look for
+        val suffix = if (with === CalibrationTargets.FILM) FILM_FOLDER_SUFFIX else ""
+        viewsFolder = File(feed().root.parentFile, "calibrations/" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + suffix)
+        log("ガイド開始（${with.label}、${targets.size} か所）：橙の枠に${with.label}を重ねて止めると、自動で次へ進みます")
+        if (with === CalibrationTargets.FILM) log("フィルムは横向きに持つ。ボードより近く（20〜40 cm）で、頭は止めてフィルムの方を動かす")
     }
 
     fun skip() = feed().handler.post {
@@ -239,6 +249,7 @@ class CalibrationRun(
         val taken = views.toList()
         val (w, h) = size
         val cameraId = feed().cameraId
+        val description = sheet.description
         if (taken.size < LensFitter.MIN_VIEWS) {
             log("採用 ${taken.size} 枚では足りない（${LensFitter.MIN_VIEWS} 枚以上）。「始める」でやり直す")
             return
@@ -248,7 +259,7 @@ class CalibrationRun(
         fitter.execute {
             try {
                 val fit = LensFitter.fit(taken, w, h)
-                val rejected = store.save(fit, cameraId)
+                val rejected = store.save(fit, cameraId, description)
                 val (fovW, fovH) = fit.fovDeg
                 log("校正：誤差 %.2f px（%s）、fx %.1f fy %.1f cx %.1f cy %.1f、画角 %.1f°×%.1f°、%d 枚".format(
                     fit.rmsPx, if (fit.rmsPx < GOOD_RMS) "良好" else "やり直しを勧める", fit.fx, fit.fy, fit.cx, fit.cy, fovW, fovH, fit.views))
@@ -285,6 +296,7 @@ class CalibrationRun(
 
     companion object {
         private const val GOOD_RMS = 0.6
+        const val FILM_FOLDER_SUFFIX = "-film"
         private const val PREVIEW_STEP = 2
         /** Detection runs on every frame; the image is shown on every other one. */
         private const val PREVIEW_EVERY = 2
