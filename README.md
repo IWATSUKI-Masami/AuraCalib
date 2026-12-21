@@ -1,106 +1,108 @@
-# AuraCalib — XREAL AURA のカメラ校正
+# AuraCalib — camera calibration for XREAL AURA
 
-AURA のグラスのカメラ（前向き、1280×720）のレンズ（焦点距離・画像の中心・歪み）を、端末の上だけで測るアプリ。
-結果は端末に保存され、**ほかのどのアプリからも読める**（PuckPhone、TekkyuAR など）。
-カメラの生画像を録って PC で使う機能もある。
+[日本語](README.ja.md)
 
-- パッケージ：`jp.smdlab.auracalib`（アプリ名「AURA カメラ校正」）
-- 普通の 2D アプリ。AURA では空間に浮く画面として開く
-- OpenCV 4.12（Maven の `org.opencv:opencv`、arm64 だけ）で ChArUco ボードを見つけ、`calibrateCamera` で解く
-- 理論と実装の解説（図・参考文献付き）：[日本語](docs/theory.ja.md)（[PDF](docs/theory.ja.pdf)）・[English](docs/theory.en.md)（[PDF](docs/theory.en.pdf)）
+An app that measures the lens of the AURA glasses' camera (front-facing, 1280×720) — focal length, image centre and distortion — entirely on the device.
+The result is saved on the device and **can be read by any other app** (PuckPhone, TekkyuAR, …).
+It can also record raw camera frames for use on a PC.
 
-## 使い方
+- Package: `jp.smdlab.auracalib` (app name "AURA カメラ校正")
+- The UI is in Japanese; button names below are given in English with the Japanese label.
+- An ordinary 2D app. On AURA it opens as a panel floating in space
+- Finds a ChArUco board with OpenCV 4.12 (Maven `org.opencv:opencv`, arm64 only) and solves with `calibrateCamera`
+- Theory and implementation, with figures and references: [English](docs/theory.en.md) ([PDF](docs/theory.en.pdf)) · [日本語](docs/theory.ja.md) ([PDF](docs/theory.ja.pdf))
 
-1. ボード [docs/LensBoard_7x5_33mm.pdf](docs/LensBoard_7x5_33mm.pdf)（TekkyuAR と同じ。7×5 マス、1 マス 33 mm、DICT_5X5_100）を
-   **実寸（100%）で印刷**し、平らな板に貼る（反ると誤差になる）
-2. アプリを開き「始める」を押す。画面にはカメラの映像が出る。**橙のワイヤーフレーム**が、ボードを置いてほしい位置と向き
-3. ボードを持って動かす。カメラが見ているボードが**青い枠**で出る。橙の枠に重なると緑になる。そのまま止めると、下の帯が伸びる。
-   0.7 秒で自動でシャッターが切れ（シャッター音と白いフラッシュ）、次の位置へ進む。
-   位置だけでなく**傾きと大きさ（距離）**も合わせる。合わないときは画面の上に「傾きを合わせる」「近すぎる」などと出る
-4. 全 15 か所で、視野の中央・四隅・四辺と、いろいろな傾き・距離を集める。届かない位置は「この位置を飛ばす」。
-   6 枚以上あれば「ここまでで計算」でも終われる
-5. 終わると自動で計算し、ログに結果を出して保存する。誤差（rms）が 0.6 px 未満なら良好。
-   誤差が 2 px を超える、焦点距離や画像の中心があり得ない値、のときは使わず（history にだけ残す）、前の校正のままにする
+## How to use
 
-- 橙の枠は、前回の校正結果（無ければカメラ自身の値、それも無ければ画角 76° の推定）で描く。
-  初回は推定なので、枠と実物が少しずれても、合格の判定は甘くしてある
-- 枠が見にくいときは、ボードをカメラに近づけすぎていないか確かめる。映像を見るために頭を動かすと、カメラの向きも変わる。
-  頭は止めて、ボードの方を動かす
+1. Print the board [docs/LensBoard_7x5_33mm.pdf](docs/LensBoard_7x5_33mm.pdf) (the same as TekkyuAR: 7×5 squares, 33 mm squares, DICT_5X5_100)
+   **at actual size (100%)** and stick it to a flat panel (a bent board causes errors).
+2. Open the app and press "Start" (始める). The screen shows the camera image. The **orange wireframe** is where, and at what angle, the board should be held.
+3. Hold the board and move it. The board the camera sees is drawn as a **blue frame**; it turns green when it overlaps the orange one. Hold still and the bar at the bottom fills.
+   After 0.7 s the shutter fires automatically (shutter sound and a white flash) and the next pose follows.
+   Match not only the position but also the **tilt and size (distance)**. When they don't match, hints such as "match the tilt" or "too close" appear at the top.
+4. The 15 poses cover the centre, corners and edges of the view with various tilts and distances. Use "Skip this pose" (この位置を飛ばす) for poses you can't reach.
+   With 6 or more images you can finish early with "Compute now" (ここまでで計算).
+5. When done, it computes automatically, logs the result and saves it. An error (rms) under 0.6 px is good.
+   If the error exceeds 2 px, or the focal length or image centre is implausible, the result is not used (it is only kept in history) and the previous calibration stays.
 
-## 校正が合っているかの確認（「確認」ボタン）
+- The orange frame is drawn with the previous calibration (or, if none, the camera's own values; failing that, an estimate from a 76° field of view).
+  The first time it is only an estimate, so the acceptance check is lenient when the frame and the real board are slightly apart.
+- If the frame is hard to follow, check that the board isn't too close to the camera. Moving your head to look at the image also turns the camera.
+  Keep your head still and move the board instead.
 
-校正したあと、「確認」を押すと、保存した校正値で今の映像を確かめられる。押すたびに
-**歪み補正あり → 補正なし → 終わり** と切り替わる。
+## Checking the calibration (the "Check" (確認) button)
 
-- **線画と補助線**：映像の輪郭を水色の線画で出し、白い補助線（縦横それぞれ 1/4・1/2・3/4）を重ねる。
-  「補正あり」で、ドア枠・机の縁・窓枠のような実物の直線が、**視野の端まで補助線と平行にまっすぐ**なら、歪みの値は合っている。
-  「補正なし」と見比べると、補正で何が変わったかがわかる
-- **ボードの照合**：ボードを見せると、校正値で計算したボードの位置に橙のマス目を描き、上に次の値を出す（3 秒ごとにログにも残る）
-  - **ずれ（px）**：見えた角と、校正値で計算した角の差。1 px 未満なら良い、2 px 以上なら合っていない。
-    「補正なし」では、歪みを無視したときのずれも出るので、歪みの値が効いているかがわかる
-  - **距離（mm）**：カメラからボードの中心まで。**巻尺で測った距離と比べる**。焦点距離が違うと、この距離がその割合で違って出る
-  - **傾き（°）**：ボードの面とカメラの向き
-- **目で確認**（目とカメラの位置合わせが済んでいるとき）：ボードを見ると、校正値で計算したボードの位置に、
-  **橙のマス目が空間に**出る（窓の中ではない）。レンズ・目とカメラの位置合わせ・頭の追跡の 3 つが合っていれば、
-  グラス越しに実物のボードにぴったり重なる。マス目の上に、ずれ・距離・傾きが出る。頭を止めて見る（動かすと追跡の遅れの分ずれる）
-- 注意：ボード 1 枚の照合では、焦点距離や画像の中心が違っていても、ボードの位置が少しずれるだけで、**ずれ（px）はほとんど増えない**
-  （PC の合成画像で、焦点距離 8% 違いでも 0.4 px のまま。距離は 6% 長く出た）。焦点距離は距離で、歪みは線画で確かめる
+After calibrating, press "Check" to test the saved values on the live image. Each press cycles
+**with undistortion → without undistortion → off**.
 
-空間に描くため、アプリは**全空間（managed）**で開く（`XR_ACTIVITY_START_MODE_FULL_SPACE_MANAGED`）。
-窓は起動したときの正面の、目線の少し下に置き、つかんで動かせる。
-AURA はパネルの大きさを画素数で決める（約 2550 px/m、メートルで頼んだ大きさは使われない）ので、作ったあとに倍率で実寸に合わせている。
+- **Line drawing and guides**: the image edges are drawn as cyan lines, with white guide lines (at 1/4, 1/2 and 3/4, both ways) on top.
+  With undistortion on, if real straight lines — door frames, desk edges, window frames — stay **straight and parallel to the guides all the way to the edge of the view**, the distortion values are right.
+  Compare with undistortion off to see what the correction changes.
+- **Board check**: show the board and an orange grid is drawn where the calibration predicts the board, with these values above it (also logged every 3 s):
+  - **Error (px)**: the difference between the detected corners and the corners computed from the calibration. Under 1 px is good; 2 px or more means it is off.
+    With undistortion off, the error when ignoring distortion is also shown, so you can see whether the distortion values matter.
+  - **Distance (mm)**: from the camera to the board centre. **Compare it with a tape measure.** A wrong focal length makes this distance wrong by the same ratio.
+  - **Tilt (°)**: between the board plane and the camera direction.
+- **Check by eye** (once the eye–camera alignment is done): look at the board and an orange grid appears **in space** (not in the window) where the calibration puts the board.
+  If the lens, the eye–camera alignment and head tracking are all right, it sits exactly on the real board through the glasses. Error, distance and tilt are shown above the grid. Keep your head still (moving adds the tracking lag).
+- Note: with a single board, a wrong focal length or image centre just shifts the board's estimated pose slightly, so **the error (px) barely grows**
+  (in synthetic PC images, an 8% focal length error still gave 0.4 px, while the distance came out 6% long). Check the focal length with the distance and the distortion with the line drawing.
 
-カメラの許可ダイアログが押せないときは、先に許可しておく。
+To draw in space, the app opens in **full space (managed)** (`XR_ACTIVITY_START_MODE_FULL_SPACE_MANAGED`).
+The window is placed in front of where you were facing at launch, slightly below eye level, and can be grabbed and moved.
+AURA sizes panels by pixel count (about 2550 px/m; a size requested in metres is ignored), so the app rescales the panel to real size after creating it.
+
+If you can't press the camera permission dialog, grant it beforehand:
 
 ```powershell
 & $adb shell pm grant jp.smdlab.auracalib android.permission.CAMERA
 ```
 
-## 目とカメラの位置合わせ（「目の位置合わせ」ボタン）
+## Eye–camera alignment (the "Align eyes" (目の位置合わせ) button)
 
-光学透過で、カメラが追跡した物（ボード、パック）の上に画面を重ねるには、**カメラが頭のどこに、どちら向きに付いているか**が要る。
-グラスの表示は、頭の位置（AURA の追跡）から両目の見え方を描くので、カメラから頭への 4×4 の変換がわかれば、
-カメラで見た物を空間のその場所に描ける。この変換を測る。
+To overlay graphics on things the camera tracks (a board, the puck) with optical see-through, you need to know **where on the head the camera sits and which way it faces**.
+The glasses draw each eye's view from the head pose (AURA's tracking), so once the 4×4 camera-to-head transform is known,
+anything the camera sees can be drawn at its place in space. This step measures that transform.
 
-1. 先にレンズを校正しておく（レンズの値で、ボードの位置と向きを求めるため）
-2. ボードを**壁に貼るなどして固定**する（測る間は動かさない）。50 cm〜1 m 離れて立つ
-3. 「目の位置合わせ」を押す。画面の上の指示（「少し左を向く」「首を右にかしげる」「半歩右へ動いて…」など）に合わせて、
-   **ボードを見たまま頭の向きと位置を変えて止める**。頭とボードが 0.7 秒止まると、シャッター音で 1 回分が採られる。
-   前と同じ向き（6° 未満かつ 8 cm 未満の違い）では採られない
-4. 16 回で自動で計算する。8 回以上あれば「ここまでで計算」でも終われる。もう一度押すと途中でやめる
-5. ログに、カメラが頭の中心からどこにあるか（cm）と、**ボードの位置のばらつき**（mm、°）が出る。
-   ばらつきが 5 mm 未満なら良好。次のときは使わない（history にだけ残す）：カメラが頭の中心から 15 cm 以上離れている、
-   ばらつきが 15 mm 以上、**頭の回し方が 1 方向に偏っている**（左右に振るだけだと、カメラの位置が決まらないまま、ばらつきだけは小さく出る。
-   2 番目に大きく回した向きの回転が 5° 未満なら使わない。上下やかしげも入れる）
+1. Calibrate the lens first (its values are used to find the board's position and orientation).
+2. **Fix the board in place**, e.g. on a wall (don't move it while measuring). Stand 50 cm–1 m away.
+3. Press "Align eyes". Follow the hints at the top ("turn slightly left", "tilt your head right", "step half a pace right and …") and,
+   **while keeping the board in view, change your head's direction and position, then hold still**. When the head and board are still for 0.7 s, a shutter sound marks one sample.
+   A pose too close to an earlier one (under 6° and under 8 cm apart) is not taken.
+4. It computes automatically after 16 samples. With 8 or more you can finish early with "Compute now". Press the button again to cancel.
+5. The log shows where the camera is relative to the head centre (cm) and the **spread of the board pose** (mm, °).
+   A spread under 5 mm is good. The result is not used (only kept in history) when: the camera is 15 cm or more from the head centre;
+   the spread is 15 mm or more; or **the head rotations are all about one axis** (only turning left and right leaves the camera position undetermined while the spread still looks small;
+   if the second-largest rotation axis has under 5° of rotation, the result is rejected — include nodding and tilting too).
 
-- しくみ：ボードは動かないので、どの回でも「頭の位置 × カメラ→頭 × カメラから見たボード」が同じ場所になるはず。
-  これを満たすカメラ→頭を、ロボットの手先カメラの校正と同じ方法（OpenCV の calibrateHandEye、Park–Martin 法）で解く。
-  PC の合成データでは、予想される雑音（ボード ±2 mm・0.3°、頭 ±1 mm・0.1°）で、16 回でおよそ 5 mm・0.4° の誤差
-- 頭の位置は ARCore for Jetpack XR（`ArDevice`）から読む。権限 `android.permission.HEAD_TRACKING` が要る。
-  0.5 秒より古い頭の位置は使わない（止まっているのに「頭の位置が取れていない」と出続けるなら、頭の位置が更新されていない）
-- ボードの向きが 2 通りに読めて決まらない画像（ボードが小さく写るとき）は使わない（IPPE の 2 つの解の誤差が 1.5 倍以内）
-- 両目の位置と視野（`RenderViewpoint`）も記録に残す（自分で描くアプリ向け。Jetpack XR や Unity のアプリはシステムが描くので不要）
-- 本人の目の位置（瞳孔間距離など）の違いは、AURA 本体の表示の設定に任せる。ここで測るのはカメラと頭の追跡の関係
+- How it works: the board doesn't move, so "head pose × camera-to-head × board seen by the camera" should give the same place every time.
+  The camera-to-head transform satisfying this is solved the same way as a robot's hand-mounted camera (OpenCV `calibrateHandEye`, Park–Martin method).
+  On synthetic PC data with the expected noise (board ±2 mm / 0.3°, head ±1 mm / 0.1°), 16 samples give roughly 5 mm / 0.4° error.
+- The head pose is read from ARCore for Jetpack XR (`ArDevice`). It needs the permission `android.permission.HEAD_TRACKING`.
+  Head poses older than 0.5 s are not used (if "head pose not available" keeps showing while you are still, the head pose isn't being updated).
+- Images where the board's orientation is ambiguous (two readings, when the board appears small) are not used (the two IPPE solutions' errors are within a factor of 1.5).
+- Both eyes' positions and fields of view (`RenderViewpoint`) are also recorded (for apps that render themselves; Jetpack XR and Unity apps are rendered by the system and don't need them).
+- Differences in the user's own eyes (interpupillary distance etc.) are left to AURA's own display settings. What is measured here is the relation between the camera and head tracking.
 
-## ほかのアプリから読む
+## Reading from other apps
 
-ContentProvider `content://jp.smdlab.auracalib.lens/camera` が 1 行を返す（まだ校正していなければ 0 行）。許可は不要。
+The ContentProvider `content://jp.smdlab.auracalib.lens/camera` returns one row (zero rows if not calibrated yet). No permission is needed.
 
-| 列 | 内容 |
+| Column | Contents |
 |---|---|
-| `json` | lens.json の全文（下） |
-| `width`, `height` | 校正した画像の大きさ（px） |
-| `fx`, `fy`, `cx`, `cy` | カメラ行列（その大きさの px） |
-| `k1`, `k2`, `p1`, `p2`, `k3` | 歪み（OpenCV の順） |
-| `rms_px`, `created_ms` | 誤差、測った時刻 |
+| `json` | The full text of lens.json (below) |
+| `width`, `height` | Size of the calibrated image (px) |
+| `fx`, `fy`, `cx`, `cy` | Camera matrix (in px at that size) |
+| `k1`, `k2`, `p1`, `p2`, `k3` | Distortion (OpenCV order) |
+| `rms_px`, `created_ms` | Error, time of measurement |
 
-別の大きさの画像（同じ縦横比）で使うときは、`fx, fy, cx, cy` を `新しい幅 / width` 倍する。
+For images of another size (same aspect ratio), multiply `fx, fy, cx, cy` by `new width / width`.
 
-目とカメラの位置合わせの結果は `content://jp.smdlab.auracalib.lens/head` が 1 行で返す：
-`json`（camera_to_head.json の全文）、`m00`〜`m23`（カメラ→頭の 4×4 の上 3 行、m）、`spread_mm`、`created_ms`。
-カメラで見た点 p（OpenCV の向き：x 右、y 下、z 前、m）は、`頭の姿勢（ArDevice の devicePose）× カメラ→頭 × p` で世界の位置になる。
+The eye–camera alignment is returned as one row by `content://jp.smdlab.auracalib.lens/head`:
+`json` (the full text of camera_to_head.json), `m00`–`m23` (the top three rows of the 4×4 camera-to-head transform, metres), `spread_mm`, `created_ms`.
+A point p seen by the camera (OpenCV axes: x right, y down, z forward, metres) is in the world at `head pose (ArDevice devicePose) × camera-to-head × p`.
 
-読む側の AndroidManifest.xml に、次を書く（Android 11 以降のパッケージの見え方の制限）。
+Add this to the reading app's AndroidManifest.xml (package visibility on Android 11 and later):
 
 ```xml
 <queries>
@@ -108,7 +110,7 @@ ContentProvider `content://jp.smdlab.auracalib.lens/camera` が 1 行を返す�
 </queries>
 ```
 
-Kotlin：
+Kotlin:
 
 ```kotlin
 val uri = Uri.parse("content://jp.smdlab.auracalib.lens/camera")
@@ -120,7 +122,7 @@ contentResolver.query(uri, null, null, null, null)?.use { c ->
 }
 ```
 
-Unity（C#、Android 上で）：
+Unity (C#, on Android):
 
 ```csharp
 using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
@@ -136,24 +138,24 @@ if (cursor != null && cursor.Call<bool>("moveToFirst"))
 cursor?.Call("close");
 ```
 
-Unity の `<queries>` は `Assets/Plugins/Android/*.androidlib` の AndroidManifest.xml に書く。
+In Unity, put the `<queries>` in the AndroidManifest.xml of an `Assets/Plugins/Android/*.androidlib`.
 
-ファイルとしても読める：`content://jp.smdlab.auracalib.lens/lens.json`（`openFile`、読み取りのみ）。
+It can also be read as a file: `content://jp.smdlab.auracalib.lens/lens.json` (`openFile`, read-only).
 
-## 端末の中のファイル
+## Files on the device
 
-`/sdcard/Android/data/jp.smdlab.auracalib/files/` の下：
+Under `/sdcard/Android/data/jp.smdlab.auracalib/files/`:
 
-| パス | 内容 |
+| Path | Contents |
 |---|---|
-| `lens.json` | いま使われる校正（ContentProvider が返すもの） |
-| `camera_to_head.json` | いま使われる目とカメラの位置合わせ |
-| `history/lens-<日時>.json`、`history/head-<日時>.json` | 校正するたびの記録 |
-| `calibrations/<日時>/frame_*.jpg` | 採用した画像（PC で計算し直せる） |
-| `captures/<日時>/` | 「生画像の録画」：0.2 秒ごとの JPEG、`frames.csv`、`results.csv`（露出・ピント・歪み補正の有無）、`camera_info.json` |
-| `captures/camera_info.json` | 「カメラ情報」：カメラ自身が持つ校正値など |
+| `lens.json` | The calibration in use (what the ContentProvider returns) |
+| `camera_to_head.json` | The eye–camera alignment in use |
+| `history/lens-<time>.json`, `history/head-<time>.json` | A record of every calibration |
+| `calibrations/<time>/frame_*.jpg` | The images used (can be recomputed on a PC) |
+| `captures/<time>/` | "Record raw frames" (生画像の録画): a JPEG every 0.2 s, `frames.csv`, `results.csv` (exposure, focus, whether distortion correction was on), `camera_info.json` |
+| `captures/camera_info.json` | "Camera info" (カメラ情報): the camera's own calibration values etc. |
 
-lens.json の形（PC の `tools/calibrate_lens.py`、PuckPhone の `tools/match_film.py` と同じ）：
+The format of lens.json (the same as the PC's `tools/calibrate_lens.py` and PuckPhone's `tools/match_film.py`):
 
 ```json
 {
@@ -165,25 +167,25 @@ lens.json の形（PC の `tools/calibrate_lens.py`、PuckPhone の `tools/match
 }
 ```
 
-## PC で
+## On a PC
 
 ```powershell
 & $adb pull /sdcard/Android/data/jp.smdlab.auracalib/files/calibrations
-python tools/calibrate_lens.py calibrations/<日時>          # 端末と同じ計算を PC で。lens.json を書く
-& $adb push calibrations/<日時>/lens.json /sdcard/Android/data/jp.smdlab.auracalib/files/lens.json   # PC の結果を使わせる
-python tools/calibrate_lens.py simulate                       # スクリプトの確認（合成画像）
+python tools/calibrate_lens.py calibrations/<time>          # the device's computation on a PC; writes lens.json
+& $adb push calibrations/<time>/lens.json /sdcard/Android/data/jp.smdlab.auracalib/files/lens.json   # make the device use the PC's result
+python tools/calibrate_lens.py simulate                       # self-test of the script (synthetic images)
 ```
 
-## まだ無いもの
+## Not yet available
 
-- 位置合わせの結果を**目で確かめる**表示（ボードの上に枠を空間に描いて、実物に重なるか見る）。空間への描画は SceneCore が要るので、
-  PuckPhone のホスト（パネルをパックに重ねる側）で確かめる
-- 本人の目に合わせた微調整（表示の点を実物の印に合わせる SPAAM）。上の確認でずれが残るときに足す
+- A display to **check the alignment by eye** (draw a frame in space on the board and see whether it overlaps the real one). Drawing in space needs SceneCore, so this is
+  checked in the PuckPhone host (the side that overlays a panel on the puck).
+- Fine-tuning to the user's own eyes (SPAAM: aligning displayed points with real marks). To be added if the check above still shows an offset.
 
-## ビルド
+## Build
 
 ```bash
-./gradlew.sh -q assembleDebug :app:testDebugUnitTest      # Unity 同梱の JDK と Gradle（PuckPhone と同じ）
+./gradlew.sh -q assembleDebug :app:testDebugUnitTest      # uses the JDK and Gradle bundled with Unity (same as PuckPhone)
 ```
 
 ```powershell
@@ -192,6 +194,6 @@ python tools/calibrate_lens.py simulate                       # スクリプト�
 & $adb logcat -s AuraCalib
 ```
 
-## ライセンス
+## License
 
-[MIT](LICENSE)。OpenCV（Apache 2.0）など、使っているライブラリはそれぞれのライセンスに従う。
+[MIT](LICENSE). Libraries used, such as OpenCV (Apache 2.0), are under their own licenses.

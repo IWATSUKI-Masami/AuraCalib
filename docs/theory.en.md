@@ -9,7 +9,7 @@ It measures two things and stores them on the device, where any other app can re
 2. **The camera's place on the head**: where on the glasses the camera sits, and which way it faces.
 
 This document explains, with figures, why both are needed, the theory used to estimate each, and how the results are checked.
-For step-by-step use, see the [README](../README.md) (in Japanese).
+For step-by-step use, see the [README](../README.md).
 
 ---
 
