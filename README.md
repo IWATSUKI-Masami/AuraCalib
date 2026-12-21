@@ -33,7 +33,7 @@ It can also record raw camera frames for use on a PC.
 ### With the small film instead of the board ("Start with film" (フィルムで始める))
 
 The lens can also be measured with a small film of ArUco markers, for when no board is at hand:
-3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at 100 % from [docs/LensFilm_3x7_15mm.pdf](docs/LensFilm_3x7_15mm.pdf) (three copies on A4; `tools/make_film.py` makes it) and stuck flat on something stiff.
+3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at 100 % from [docs/LensFilm_3x7_15mm.pdf](docs/LensFilm_3x7_15mm.pdf) (three copies on A4; `tools/make_film.py` makes it. Page 2 is the same film with five markers replaced by numbered crosses: points of known place for touching with a fingertip, and the other 16 markers still calibrate the lens) and stuck flat on something stiff.
 A film with some markers missing works too (each view needs 6 or more).
 
 1. Press "Start with film". **Hold the film sideways** (its long side left–right). The orange frames are smaller and nearer than the board's (20–40 cm).
