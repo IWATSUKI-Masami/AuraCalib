@@ -6,7 +6,8 @@ film of ArUco markers. The AuraCalib app does this on the device; this redoes it
     python tools/calibrate_lens.py simulate [film]    # check the script on made-up views of the board (or film)
 
 The board: docs/LensBoard_7x5_33mm.pdf printed at 100 % (7 x 5 squares of 33 mm, 5x5_100 markers).
-The film: 3 x 7 ArUco markers (4x4_100, ids 50-70) of 15 mm, 2.5 mm apart, as the app's FilmLayout.kt;
+The film: docs/LensFilm_3x7_15mm.pdf printed at 100 % (3 x 7 ArUco markers, 4x4_100, ids 50-70, of 15 mm,
+2.5 mm apart, as the app's FilmLayout.kt);
 some may be missing. Writes lens.json (the app's format) and undistorted.jpg into the folder.
 If the folder has camera_info.json, the camera's own calibration is scaled to the frames and compared.
 To make the app (and every app reading it) use this result instead:

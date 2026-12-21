@@ -33,7 +33,7 @@ It can also record raw camera frames for use on a PC.
 ### With the small film instead of the board ("Start with film" (フィルムで始める))
 
 The lens can also be measured with a small film of ArUco markers, for when no board is at hand:
-3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at actual size on a flat sheet.
+3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at 100 % from [docs/LensFilm_3x7_15mm.pdf](docs/LensFilm_3x7_15mm.pdf) (three copies on A4; `tools/make_film.py` makes it) and stuck flat on something stiff.
 A film with some markers missing works too (each view needs 6 or more).
 
 1. Press "Start with film". **Hold the film sideways** (its long side left–right). The orange frames are smaller and nearer than the board's (20–40 cm).
@@ -195,7 +195,6 @@ python tools/calibrate_lens.py simulate                       # self-test of the
 
 - A display to **check the alignment by eye** (draw a frame in space on the board and see whether it overlaps the real one). Drawing in space needs SceneCore, so this is
   checked in the PuckPhone host (the side that overlays a panel on the puck).
-- A printable PDF of the film (its layout is above; for now, print the markers yourself).
 - Eye–camera alignment with the film (it uses the board).
 - Fine-tuning to the user's own eyes (SPAAM: aligning displayed points with real marks). To be added if the check above still shows an offset.
 
