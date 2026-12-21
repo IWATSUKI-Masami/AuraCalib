@@ -3,11 +3,11 @@ package jp.smdlab.auracalib
 import jp.smdlab.auracalib.CalibrationTargets.Point
 
 /**
- * The small film of ArUco markers (4x4_100): 3 x 7 markers of 15 mm, 2.5 mm (one module) apart, ids 50 to 70
- * row by row as printed (TOP up, 50 mm across and 120 mm down). Some may be missing (a sheet with touch points
- * printed in place of five of them works too).
+ * The small film of ArUco markers (4x4_100): a 3 x 7 grid of 15 mm places, 2.5 mm (one module) apart, ids 50 to 70
+ * row by row as printed (50 mm across and 120 mm down, marker 50's place at the top left).
+ * docs/LensFilm_3x7_15mm.pdf prints 16 of them: the places of 50, 52, 60, 68 and 70 are crosses to touch.
  *
- * It is calibrated with held sideways, so its corners are given turned a quarter (its TOP to the left):
+ * It is calibrated with held sideways, so its corners are given turned a quarter (its top, with marker 50, to the left):
  * x right along its length (0..[WIDTH_MM]), y down across it (0..[HEIGHT_MM]). A turn in its own plane changes
  * nothing for the lens.
  */

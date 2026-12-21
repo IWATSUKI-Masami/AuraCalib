@@ -55,7 +55,7 @@ class FilmDetector : SheetFinder {
     }
 
     private companion object {
-        /** Of the 21 (16 on a sheet with touch points): enough to fit a view that spans the film. */
+        /** Of the 16 the printed film has (21 places, 5 of them crosses): enough to fit a view that spans the film. */
         const val MIN_MARKERS = 6
     }
 }

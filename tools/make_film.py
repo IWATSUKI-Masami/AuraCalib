@@ -2,14 +2,13 @@
 
     python tools/make_film.py docs/LensFilm_3x7_15mm.pdf
 
-Each film is 3 x 7 ArUco markers (4x4_100, ids 50-70 left to right, top to bottom) of 15 mm, 2.5 mm apart:
-50 x 120 mm of markers, as the app's FilmLayout.kt and tools/calibrate_lens.py have them. The dashed cut line
-leaves one gap of white around the markers (the detector needs white outside each marker's black border).
-Page 2 is the same film with five markers (TOUCH_POINTS) replaced by numbered crosses, at their markers'
-centres: points of known place on the film, to touch with a fingertip when aligning the camera to the hand.
-The other 16 markers still find the film (and calibrate the lens).
-Everything is vector, so it prints sharp at 100 %. Stick one on something flat and stiff (card, a phone case),
-or print it on sticker film and stick it on a flat object of your own.
+Each film is 3 x 7 places of 15 mm, 2.5 mm apart (50 x 120 mm), as the app's FilmLayout.kt and
+tools/calibrate_lens.py have them: 16 ArUco markers (4x4_100, ids 50-70 left to right, top to bottom) and,
+in the places of markers 50, 52, 60, 68 and 70 (the corners and the centre), numbered crosses. The markers
+calibrate the lens; the crosses are points of known place on the film, to touch with a fingertip when aligning
+the camera to the hand. One film does both, so it can stay stuck where it is.
+The dashed cut line leaves one gap of white around the markers (the detector needs white outside each marker's
+black border). Everything is vector, so it prints sharp at 100 %. Stick it on something flat and stiff.
 """
 import argparse
 from collections.abc import Mapping
@@ -17,7 +16,8 @@ from pathlib import Path
 
 import cv2
 
-from calibrate_lens import FILM_FIRST_ID, FILM_GAP_MM, FILM_MARKER_MM, FILM_MIN_MARKERS, FILM_PRINTED, FILM_SIZE_MM
+from calibrate_lens import (FILM_FIRST_ID, FILM_GAP_MM, FILM_MARKER_MM, FILM_MIN_MARKERS, FILM_PRINTED, FILM_SIZE_MM,
+                            FILM_TOUCH_IDS)
 
 DICTIONARY = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_100)
 MODULES = 6  # 4x4 bits and a one-module black border
@@ -31,9 +31,10 @@ FILMS_TOP_MM = 34.0
 PDF_TEXT_CODEC = "cp1252"  # /WinAnsiEncoding
 BEZIER_KAPPA = 0.5523  # a cubic Bezier's handle for a quarter circle, as a share of the radius
 TARGET_RADIUS_MM = 5.0  # the ring around a cross, to guide the fingertip to it
-# Markers replaced by touch points on page 2 (the film's corners and centre), and their numbers in touch order
-TOUCH_POINTS = {FILM_FIRST_ID + offset: number
-                for number, offset in enumerate((0, 2, 10, 18, 20), start=1)}
+# The markers whose places are touch points, and their numbers in touch order
+TOUCH_POINTS = {marker_id: number for number, marker_id in enumerate(FILM_TOUCH_IDS, start=1)}
+TEXT_LEFT_MM = 12.0
+LINE_MM = 6.0
 HAIRLINE_MM = 0.02  # black runs are drawn this much wider, so neighbours print without white seams
 
 
@@ -132,10 +133,9 @@ class Page:
         self.text(x + 103, y + 1.2, 8, "100 mm: check it with a ruler.")
 
 
-def film(page: Page, x: float, y: float, touch: Mapping[int, int] | None = None) -> None:
-    """One film: its cut line with the top left at (x, y), the markers inside; the ids in touch become
-    numbered touch points."""
-    touch = touch or {}
+def film(page: Page, x: float, y: float, touch: Mapping[int, int]) -> None:
+    """One film: its cut line with the top left at (x, y), the markers inside; the ids in touch are numbered
+    touch points instead."""
     page.cut_line(x, y, CUT_W, CUT_H, CUT_RADIUS_MM)
     pitch = FILM_MARKER_MM + FILM_GAP_MM
     columns, rows = FILM_PRINTED
@@ -146,20 +146,19 @@ def film(page: Page, x: float, y: float, touch: Mapping[int, int] | None = None)
             page.target(mx, my, touch[marker_id])
         else:
             page.marker(mx, my, marker_id)
-    without = f", without {', '.join(map(str, touch))}" if touch else ""
-    page.text(x, y + CUT_H + 4, 6.5, f"{MARKERS_W:g} x {MARKERS_H:g} mm of markers{without}", grey=0.45)
+    page.text(x, y + CUT_H + 4, 6.5, f"{MARKERS_W:g} x {MARKERS_H:g} mm", grey=0.45)
 
 
 def touch_point_mm(marker_id: int) -> tuple[float, float]:
     """Where marker marker_id's centre (a touch point's cross) is from the film's centre, as printed
-    (x right, y down, with marker FILM_FIRST_ID at the top left), in mm."""
+    (x right, y down, with marker FILM_FIRST_ID's place, a cross, at the top left), in mm."""
     columns, rows = FILM_PRINTED
     row, col = divmod(marker_id - FILM_FIRST_ID, columns)
     pitch = FILM_MARKER_MM + FILM_GAP_MM
     return (col - (columns - 1) / 2) * pitch, (row - (rows - 1) / 2) * pitch
 
 
-def films(page: Page, touch: Mapping[int, int] | None = None) -> float:
+def films(page: Page, touch: Mapping[int, int]) -> float:
     """COPIES films across the page; returns where the space below them starts, in mm from the top."""
     left = (A4[0] - COPIES * CUT_W - (COPIES - 1) * COPY_SPACING_MM) / 2
     for i in range(COPIES):
@@ -167,58 +166,39 @@ def films(page: Page, touch: Mapping[int, int] | None = None) -> float:
     return FILMS_TOP_MM + CUT_H + 16
 
 
-def page_touch() -> Page:
-    """Page 2: the film with touch points, where each cross is, and how to touch them."""
+def page_films() -> Page:
+    """The films, how to print them and use them for the lens, and where the crosses are."""
     page = Page()
-    page.text(12, 12, 11, f"AuraCalib lens film with touch points: page 1's film, {len(TOUCH_POINTS)} markers "
-                          "replaced by numbered crosses.")
-    page.text(12, 18, 8, f"Markers {', '.join(map(str, TOUCH_POINTS))} are crosses here. The other "
-                         f"{FILM_PRINTED[0] * FILM_PRINTED[1] - len(TOUCH_POINTS)} still find the film, "
-                         "and calibrate the lens like page 1's.")
-    page.text(12, 23, 8, "Print, cut and stick it as page 1. \"Start with film\" takes either film the same way.")
+    columns, rows = FILM_PRINTED
+    markers = columns * rows - len(TOUCH_POINTS)
+    page.text(TEXT_LEFT_MM, 12, 11, f"AuraCalib lens film: {markers} ArUco markers of {FILM_MARKER_MM:g} mm "
+                                    f"(4x4_100) and {len(TOUCH_POINTS)} touch points, on a {columns} x {rows} grid.")
+    page.text(TEXT_LEFT_MM, 18, 8, "Print at 100 % (actual size, no fit to page) on matte paper or sticker film. "
+                                   f"{COPIES} copies: one is enough; keep the others.")
+    page.text(TEXT_LEFT_MM, 23, 8, "Cut on the dashed line and stick it flat on something stiff. "
+                                   "It must stay flat: a bent film bends the result.")
     below = films(page, TOUCH_POINTS)
-    page.scale_bar(12, below)
+    page.scale_bar(TEXT_LEFT_MM, below)
     places = ", ".join(f"{n}: ({x:g}, {y:g})" for n, (x, y) in
                        sorted((n, touch_point_mm(i)) for i, n in TOUCH_POINTS.items()))
     lines = [
-        "The crosses are points of known place on the film, to touch with a fingertip when an app aligns the",
-        "camera to the hand (the hand tracking's fingertip against where the camera sees the film).",
-        "Each cross is at its marker's centre, in mm from the film's centre as printed (x right, y down,",
-        f"marker {FILM_FIRST_ID} at the top left):",
-        f"    {places}",
+        f"Check the print: the grid spans {MARKERS_W:g} mm across and {MARKERS_H:g} mm down, and each black square "
+        f"is {FILM_MARKER_MM:g} mm.",
         "",
-        "To touch: hold the film still, keep your head still, and touch the crosses in order, 1 to "
-        f"{len(TOUCH_POINTS)},",
+        'The lens: in AuraCalib press "Start with film" and hold the film SIDEWAYS, its long side left to right,',
+        "20-40 cm from the glasses. Either end may be up: the markers' ids place them. Keep your fingers off the",
+        f"markers: {FILM_MIN_MARKERS} or more must show in each view.",
+        "",
+        "The touch points: the crosses are points of known place on the film, to touch with a fingertip when an app",
+        "aligns the camera to the hand (the hand tracking's fingertip against where the camera sees the film).",
+        f"Each is at its place's centre, in mm from the film's centre as printed (x right, y down, cross 1 at the "
+        "top left):",
+        f"    {places}",
+        f"To touch: hold the film still, keep your head still, and touch the crosses in order, 1 to {len(TOUCH_POINTS)},",
         "with the tip of the index finger's nail on the cross, the finger laid at the same angle each time.",
     ]
     for i, s in enumerate(lines):
-        page.text(12, below + 13 + 6 * i, 9, s)
-    return page
-
-
-def page_films() -> Page:
-    page = Page()
-    last_id = FILM_FIRST_ID + FILM_PRINTED[0] * FILM_PRINTED[1] - 1
-    columns, rows = FILM_PRINTED
-    page.text(12, 12, 11, f"AuraCalib lens film: {columns} x {rows} ArUco markers of {FILM_MARKER_MM:g} mm "
-                          f"(4x4_100, ids {FILM_FIRST_ID}-{last_id}), {FILM_GAP_MM:g} mm apart.")
-    page.text(12, 18, 8, "Print at 100 % (actual size, no fit to page) on matte paper or sticker film. "
-                         f"{COPIES} copies: one is enough; keep the others.")
-    page.text(12, 23, 8, "Cut on the dashed line and stick it flat on something stiff. "
-                         "It must stay flat: a bent film bends the result.")
-    below = films(page)
-    page.scale_bar(12, below)
-    lines = [
-        'In AuraCalib press "Start with film" and hold the film SIDEWAYS,',
-        "its long side left to right, 20-40 cm from the glasses.",
-        "Either end may be up: the markers' ids place them.",
-        f"Keep your fingers off the markers. {FILM_MIN_MARKERS} or more must show in each view, so a few may be hidden or missing.",
-        "",
-        f"Check the print: the markers of one film span {MARKERS_W:g} mm across and {MARKERS_H:g} mm down,",
-        f"and each black square is {FILM_MARKER_MM:g} mm. If they are off, the printer scaled the page.",
-    ]
-    for i, s in enumerate(lines):
-        page.text(12, below + 13 + 6 * i, 9, s)
+        page.text(TEXT_LEFT_MM, below + 13 + LINE_MM * i, 9, s)
     return page
 
 
@@ -277,7 +257,7 @@ def main() -> None:
     path = parser.parse_args().pdf
     check_layout()
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_pdf(str(path), [page_films(), page_touch()])
+    write_pdf(str(path), [page_films()])
     print(path)
 
 

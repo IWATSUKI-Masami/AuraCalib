@@ -6,9 +6,8 @@ film of ArUco markers. The AuraCalib app does this on the device; this redoes it
     python tools/calibrate_lens.py simulate [film]    # check the script on made-up views of the board (or film)
 
 The board: docs/LensBoard_7x5_33mm.pdf printed at 100 % (7 x 5 squares of 33 mm, 5x5_100 markers).
-The film: docs/LensFilm_3x7_15mm.pdf printed at 100 % (3 x 7 ArUco markers, 4x4_100, ids 50-70, of 15 mm,
-2.5 mm apart, as the app's FilmLayout.kt);
-some may be missing. Writes lens.json (the app's format) and undistorted.jpg into the folder.
+The film: docs/LensFilm_3x7_15mm.pdf printed at 100 % (a 3 x 7 grid of 15 mm places, 2.5 mm apart, as the app's
+FilmLayout.kt: ArUco markers 4x4_100, ids 50-70, except the FILM_TOUCH_IDS places, which are crosses). Writes lens.json (the app's format) and undistorted.jpg into the folder.
 If the folder has camera_info.json, the camera's own calibration is scaled to the frames and compared.
 To make the app (and every app reading it) use this result instead:
 
@@ -36,6 +35,9 @@ FILM_PRINTED = (3, 7)
 FILM_SIZE_MM = (FILM_PRINTED[1] * FILM_MARKER_MM + (FILM_PRINTED[1] - 1) * FILM_GAP_MM,
                 FILM_PRINTED[0] * FILM_MARKER_MM + (FILM_PRINTED[0] - 1) * FILM_GAP_MM)  # as held: 120 x 50
 FILM_MIN_MARKERS = 6
+# The printed film (docs/LensFilm_3x7_15mm.pdf) has numbered crosses, to touch with a fingertip, in these markers'
+# places: its corners and centre. The other 16 markers find the film.
+FILM_TOUCH_IDS = (FILM_FIRST_ID, FILM_FIRST_ID + 2, FILM_FIRST_ID + 10, FILM_FIRST_ID + 18, FILM_FIRST_ID + 20)
 
 
 def board() -> cv2.aruco.CharucoBoard:
@@ -217,12 +219,15 @@ def run(folder: str, film: bool) -> None:
 # --- made-up views, to check the script
 
 def film_art(px_per_mm: float, margin: float) -> np.ndarray:
-    """The film as held (sideways), white around its markers, [margin] mm all round."""
+    """The printed film as held (sideways), white around its markers, [margin] mm all round. The touch points'
+    places are left white: a cross is not a marker, so it adds nothing to the fit."""
     fw, fh = FILM_SIZE_MM
     art = np.full((round((fh + 2 * margin) * px_per_mm), round((fw + 2 * margin) * px_per_mm)), 255, np.uint8)
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_100)
     side = 240  # px of the marker drawn before it is placed: well above its size in the art
     for marker_id in range(FILM_FIRST_ID, FILM_FIRST_ID + FILM_PRINTED[0] * FILM_PRINTED[1]):
+        if marker_id in FILM_TOUCH_IDS:
+            continue
         marker = cv2.aruco.generateImageMarker(dictionary, marker_id, side)
         src = np.float32([[0, 0], [side, 0], [side, side], [0, side]])
         dst = (film_corners(marker_id) + margin) * px_per_mm

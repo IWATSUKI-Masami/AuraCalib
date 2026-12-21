@@ -33,15 +33,17 @@ It can also record raw camera frames for use on a PC.
 ### With the small film instead of the board ("Start with film" (フィルムで始める))
 
 The lens can also be measured with a small film of ArUco markers, for when no board is at hand:
-3 × 7 markers of 15 mm (DICT_4X4_100, ids 50–70 row by row, 2.5 mm apart; 50 × 120 mm), printed at 100 % from [docs/LensFilm_3x7_15mm.pdf](docs/LensFilm_3x7_15mm.pdf) (three copies on A4; `tools/make_film.py` makes it. Page 2 is the same film with five markers replaced by numbered crosses: points of known place for touching with a fingertip, and the other 16 markers still calibrate the lens) and stuck flat on something stiff.
-A film with some markers missing works too (each view needs 6 or more).
+a 3 × 7 grid of 15 mm places, 2.5 mm apart (50 × 120 mm), printed at 100 % from [docs/LensFilm_3x7_15mm.pdf](docs/LensFilm_3x7_15mm.pdf) (three copies on A4; `tools/make_film.py` makes it) and stuck flat on something stiff.
+16 places are ArUco markers (DICT_4X4_100, ids 50–70 row by row), which measure the lens (each view needs 6 or more).
+The corners and the centre (markers 50, 52, 60, 68, 70) are numbered crosses instead: points of known place on the film, to touch with a fingertip when an app aligns the camera to the hand.
+One film does both, so it can stay stuck where it is.
 
 1. Press "Start with film". **Hold the film sideways** (its long side left–right). The orange frames are smaller and nearer than the board's (20–40 cm).
 2. 19 poses: five tilts in the middle, the four corners, the four edges, four in between, far and near. Keep your head still and move the film; keep fingers off the markers.
 3. It is computed and saved as with the board. lens.json's `board` says which was used, and the images are kept in `calibrations/<time>-film/`.
 
 The film's corners are less sharp than the board's chessboard corners, and it is smaller, so expect about three times the board's error:
-on synthetic PC images, 19 views of the film found the focal length within 0.1–0.3 % and the image centre within 2 px (the board: within 0.1 %).
+on synthetic PC images, 19 views of the film found the focal length within 0.1–0.5 % and the image centre within 2 px (the board: within 0.1 %).
 Check the result with the line drawing ("Check").
 
 ## Checking the calibration (the "Check" (確認) button)
