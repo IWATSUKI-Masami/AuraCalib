@@ -53,8 +53,14 @@ def setup(lang):
 
 def save(fig, name, lang):
     os.makedirs(OUT, exist_ok=True)
-    fig.savefig(os.path.join(OUT, f"{name}.{lang}.svg"), bbox_inches="tight", pad_inches=0.05)
+    path = os.path.join(OUT, f"{name}.{lang}.svg")
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
+    # Matplotlib asks for hard pixels in pictures; let the viewer smooth them
+    with open(path, encoding="utf-8") as f:
+        svg = f.read()
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(svg.replace("image-rendering:crisp-edges;image-rendering:pixelated", "image-rendering:auto"))
 
 
 def blank(w, h):

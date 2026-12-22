@@ -5,14 +5,18 @@ one equation. Used by make_figures.py (and PuckPhone's figure script).
 World axes of the sketches: x right, y up, z toward the viewer; a point farther away is drawn up and to the right.
 """
 import numpy as np
+from matplotlib.colors import to_rgb
 from matplotlib.patches import Circle, FancyArrowPatch, Polygon
+from matplotlib.patheffects import withStroke
 
+import head3d
 import make_figures as m
 
 DEPTH_SCALE = 0.5
 DEPTH_ANGLE = np.radians(35)
 UP = np.array([0.0, 1.0, 0.0])
 FINGER = "#b8860b"
+HALO = [withStroke(linewidth=2.5, foreground="white", alpha=0.85)]  # keeps words readable over the head
 
 
 def flat(p):
@@ -58,7 +62,14 @@ def arrow(ax, a, b, colour, text=None, offset=(0, 0), lw=1.8, ls="-", rad=0.0, s
 
 def text(ax, p, words, colour=m.INK, dx=0.0, dy=0.0, size=9, ha="center", va="center", weight="normal"):
     q = flat(p) + np.array([dx, dy])
-    ax.text(q[0], q[1], words, ha=ha, va=va, fontsize=size, color=colour, fontweight=weight, linespacing=1.3)
+    ax.text(q[0], q[1], words, ha=ha, va=va, fontsize=size, color=colour, fontweight=weight, linespacing=1.3,
+            path_effects=HALO)
+
+
+def callout(ax, p, words, colour, at, ha="center"):
+    """Words beside the drawing at the page's [at], with a thin line to the point [p]."""
+    ax.annotate(words, tuple(flat(p)), at, ha=ha, va="center", fontsize=9.5, color=colour, path_effects=HALO,
+                arrowprops=dict(arrowstyle="-", color=colour, lw=0.8, shrinkA=2, shrinkB=3))
 
 
 def triad(ax, origin, axes, names, colour, length=0.55, size=9):
@@ -70,7 +81,7 @@ def triad(ax, origin, axes, names, colour, length=0.55, size=9):
         ax.add_patch(FancyArrowPatch(tuple(pa), tuple(pt), arrowstyle="-|>", mutation_scale=9, color=colour, lw=1.3,
                                      shrinkA=0, shrinkB=0))
         q = flat(o + axes[:, k] * (length + 0.17))
-        ax.text(q[0], q[1], names[k], ha="center", va="center", fontsize=size - 1, color=colour)
+        ax.text(q[0], q[1], names[k], ha="center", va="center", fontsize=size - 1, color=colour, path_effects=HALO)
     po = flat(o)
     ax.plot([po[0]], [po[1]], "o", color=colour, ms=3.5)
 
@@ -105,138 +116,24 @@ def write_lines(ax, x, y, lines, step=0.36, size=9.5):
         ax.text(x, y - k * step, words, fontsize=size, color=colour, va="center")
 
 
-SKIN = "#f6e3d3"
-SKIN_EDGE = "#b9805a"
-HAIR = "#4a3b33"
-# A head and neck seen from the side, facing +x (units of the head's radius); smoothed by smooth() below
-PROFILE = [(-0.55, -0.95), (-0.72, -0.55), (-0.88, -0.15), (-0.92, 0.3), (-0.75, 0.72), (-0.4, 1.0), (0.05, 1.1),
-           (0.45, 1.0), (0.7, 0.75), (0.8, 0.45), (0.8, 0.3), (0.74, 0.2), (0.8, 0.08), (0.98, -0.17), (0.95, -0.24),
-           (0.84, -0.28), (0.86, -0.4), (0.82, -0.47), (0.85, -0.55), (0.78, -0.66), (0.8, -0.78), (0.68, -0.9),
-           (0.42, -0.95), (0.4, -1.2), (0.42, -1.4), (-0.5, -1.4), (-0.52, -1.2)]
+TO_VIEWER = np.array([DEPTH_SCALE * np.cos(DEPTH_ANGLE), DEPTH_SCALE * np.sin(DEPTH_ANGLE), 1.0])  # flat() sends it to 0
 
 
-def smooth(points, closed=True, n=12):
-    """A Catmull-Rom curve through [points]."""
-    p = np.asarray(points, dtype=float)
-    if closed:
-        p = np.vstack([p[-1], p, p[0], p[1]])
-    else:
-        p = np.vstack([p[0], p, p[-1]])
-    out = []
-    for i in range(1, len(p) - 2):
-        p0, p1, p2, p3 = p[i - 1], p[i], p[i + 1], p[i + 2]
-        for t in np.linspace(0, 1, n, endpoint=False):
-            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t ** 2
-                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
-    return out
-
-
-def hull(points):
-    """The convex hull of 2-D points (monotone chain)."""
-    pts = sorted(map(tuple, points))
-    def half(seq):
-        out = []
-        for p in seq:
-            while len(out) >= 2 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]) <= 0:
-                out.pop()
-            out.append(p)
-        return out
-    lower, upper = half(pts), half(reversed(pts))
-    return lower[:-1] + upper[:-1]
-
-
-def profile_head(ax, centre, size):
-    """A head and neck seen from the side, facing right: returns where its eye and ear are."""
-    from matplotlib.patches import Ellipse
-    cx, cy = centre
-
-    def to(pts):
-        return [(cx + x * size, cy + y * size) for x, y in pts]
-
-    ax.add_patch(Polygon(smooth(to(PROFILE)), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
-    ear = np.array([cx - 0.2 * size, cy - 0.02 * size])
-    ax.add_patch(Ellipse(tuple(ear), 0.2 * size, 0.34 * size, angle=-12, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
-    ax.plot(*zip(*smooth(to([(-0.16, 0.08), (-0.24, 0.04), (-0.24, -0.08), (-0.17, -0.1)]), closed=False)),
-            color=SKIN_EDGE, lw=0.8)
-    ax.plot(*zip(*smooth(to([(0.55, 0.31), (0.66, 0.34), (0.78, 0.32)]), closed=False)), color=HAIR, lw=1.8)
-    ax.plot(*zip(*smooth(to([(0.6, 0.17), (0.68, 0.19), (0.74, 0.16)]), closed=False)), color="#3b2a20", lw=1.0)
-    ax.plot(*zip(*smooth(to([(0.86, -0.25), (0.82, -0.22), (0.8, -0.18)]), closed=False)), color=SKIN_EDGE, lw=0.9)
-    ax.plot(*zip(*smooth(to([(0.83, -0.47), (0.76, -0.47), (0.72, -0.45)]), closed=False)), color="#b5524a", lw=1.1)
-    return np.array([cx + 0.68 * size, cy + 0.14 * size]), ear
-
-
-def face(ax, c, h, r):
-    """A head drawn at [c] with axes [h] (x right, y up, z back) and radius [r]: skin, hair, ears, eyes, nose, mouth."""
-    x, y, back = h[:, 0], h[:, 1], h[:, 2]
-    front = -back
-
-    def on(dx, dy, dz):
-        return c + x * dx * r + y * dy * r + front * dz * r
-
-    def seen(n):
-        return n[2] > -0.15
-
-    def ring(dy, half_x, half_z, dz=0.0, n=40):
-        return [flat(on(half_x * np.cos(t), dy, dz + half_z * np.sin(t))) for t in np.linspace(0, 2 * np.pi, n)]
-
-    neck = ring(-0.45, 0.4, 0.38, -0.15) + ring(-1.45, 0.42, 0.4, -0.15)
-    ax.add_patch(Polygon(hull(neck), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.1))
-    rim = []
-    for t in np.linspace(0, 2 * np.pi, 48):
-        for p in np.linspace(np.radians(-25), np.pi / 2, 10):
-            rim.append(flat(on(np.cos(t) * np.cos(p) * 0.9, 0.15 + 0.95 * np.sin(p), np.sin(t) * np.cos(p))))
-    for side in (-1, 1):
-        rim += [flat(on(side * 0.78, -0.45, 0.1)), flat(on(side * 0.55, -0.85, 0.45)), flat(on(side * 0.25, -1.08, 0.75))]
-    rim += [flat(on(0.0, -1.12, 0.82)), flat(on(0.0, -0.6, -0.6))]
-    ax.add_patch(Polygon(hull(rim), closed=True, fc=SKIN, ec=SKIN_EDGE, lw=1.3))
-    from matplotlib.patches import Ellipse
-    for side in (-1, 1):
-        if seen(x * side):
-            e = flat(on(side * 1.0, -0.05, 0.0))
-            ax.add_patch(Ellipse(tuple(e), 0.16 * r, 0.32 * r, fc=SKIN, ec=SKIN_EDGE, lw=1.0))
-    if seen(front):
-        for side in (-1, 1):
-            brow = [flat(on(side * a, 0.34, 0.88)) for a in (0.18, 0.42)]
-            ax.plot(*zip(*brow), color=HAIR, lw=1.5)
-        nose = [flat(on(0.02, 0.12, 0.97)), flat(on(0.05, -0.12, 1.1)), flat(on(0.0, -0.24, 1.12)), flat(on(-0.1, -0.26, 1.0))]
-        ax.plot(*zip(*smooth(nose, closed=False)), color=SKIN_EDGE, lw=1.0)
-        mouth = [flat(on(a, -0.52, 0.9)) for a in (-0.18, 0.0, 0.18)]
-        ax.plot(*zip(*mouth), color="#b5524a", lw=1.3)
-        chin = [flat(on(a, -0.95, 0.6)) for a in (-0.25, 0.0, 0.25)]
-        ax.plot(*zip(*chin), color=SKIN_EDGE, lw=0.8, alpha=0.6)
-
-
-def glasses(ax, centre, ahead, colour=m.HEAD, scale=1.0):
+def glasses(ax, centre, ahead, scale=1.0):
     """A head with glasses, facing [ahead]: returns the head's centre, the camera, and the left eye and display."""
-    h = head_axes(ahead)
-    x, y, back = h[:, 0], h[:, 1], h[:, 2]
+    h = head_axes(ahead) * [1, 1, -1]  # x right, y up, z ahead
     c = np.asarray(centre, dtype=float)
     r = 0.62 * scale
-    face(ax, c, h, r)
-    eyes = [c + x * s * 0.36 * r - back * 0.85 * r + y * 0.12 * r for s in (-1, 1)]
-    displays = [e - back * 0.32 * r for e in eyes]
-    facing = -back[2] > -0.15
-    for e in eyes if facing else []:
-        ax.plot(*flat(e), "o", color="#3b2a20", ms=3)
-    for side, d in zip((-1, 1), displays if facing else []):
-        # A lens of sunglasses: a rounded, tinted shape with a dark rim; it is also the display
-        lens = [flat(d + x * (0.3 * r * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.6)
-                     + y * (0.19 * r * np.sign(np.sin(a)) * abs(np.sin(a)) ** 0.6 - 0.03 * r * (np.sin(a) < 0)))
-                for a in np.linspace(0, 2 * np.pi, 36)]
-        ax.add_patch(Polygon(lens, closed=True, fc="#33414f", ec="#1f1f1f", lw=1.8, alpha=0.55))
-        line(ax, d + x * side * 0.3 * r + y * 0.12 * r, c + x * side * 0.99 * r + y * 0.12 * r, "#1f1f1f", lw=2.0)
-    if facing:
-        bridge = [displays[0] + x * 0.3 * r + y * 0.1 * r, (displays[0] + displays[1]) / 2 + y * 0.16 * r,
-                  displays[1] - x * 0.3 * r + y * 0.1 * r]
-        ax.plot(*zip(*[flat(b) for b in bridge]), color="#1f1f1f", lw=2.0)
-        line(ax, displays[0] - x * 0.3 * r + y * 0.19 * r, displays[1] + x * 0.3 * r + y * 0.19 * r, "#1f1f1f", lw=2.2)
-    else:
-        for side in (-1, 1):
-            line(ax, c + x * side * 0.99 * r + y * 0.12 * r, c + x * side * 0.75 * r - back * 0.9 * r + y * 0.12 * r, "#1f1f1f", lw=2.0)
-    camera = c - back * 1.2 * r + y * 0.27 * r
-    cam = camera_axes(ahead)
-    quad(ax, rectangle(camera, cam[:, 0], cam[:, 1], 0.12 * r, 0.09 * r), m.CAMERA, m.CAMERA)
-    return c, camera, eyes[0], displays[0]
+    head3d.draw(ax, flat(c), r, h, TO_VIEWER, to_rgb(m.CAMERA))
+    left = np.array([-1, 1, 1])
+    return c, c + h @ head3d.CAMERA * r, c + h @ (head3d.EYE * left) * r, c + h @ (head3d.DISPLAY * left) * r
+
+
+def profile_with_glasses(ax, centre, size):
+    """The same head seen from its right side, facing right: returns its eye, display and camera on the page."""
+    facing_right = np.column_stack([[0, 0, 1], [0, 1, 0], [1, 0, 0]])
+    head3d.draw(ax, centre, size, facing_right, (0, 0, 1), to_rgb(m.CAMERA))
+    return [np.asarray(centre) + size * np.array([p[2], p[1]]) for p in (head3d.EYE, head3d.DISPLAY, head3d.CAMERA)]
 
 
 def fig_camera_model(lang):
@@ -333,21 +230,21 @@ def head_detail(ax, lang, ahead):
     triad(ax, head, h, ["$X_H$", "$Y_H$", "$Z_H$"], m.HEAD, length=0.7)
     triad(ax, camera, camera_axes(ahead), ["$X_C$", "$Y_C$", "$Z_C$"], m.CAMERA, length=0.6)
     triad(ax, eye, h, ["$X_E$", "", "$Z_E$"], "#8e5a2b", length=0.4, size=8.5)
-    from_p = ahead * 3.2
+    from_p = ahead * 6.5
     hit = eye + (from_p - eye) * ((display - eye).dot(ahead) / (from_p - eye).dot(ahead))
-    line(ax, camera + (from_p - camera) * 0.55, camera, m.CAMERA, lw=0.9, ls="--")
-    line(ax, eye + (from_p - eye) * 0.55, eye, m.HEAD, lw=0.9, ls="--")
+    line(ax, camera + (from_p - camera) * 0.4, camera, m.CAMERA, lw=0.9, ls="--")
+    line(ax, eye + (from_p - eye) * 0.4, eye, m.HEAD, lw=0.9, ls="--")
     ax.plot(*flat(hit), "o", color=m.HEAD, ms=6)
-    text(ax, hit, "$(x_s, y_s)$", m.HEAD, dx=0.0, dy=-0.4)
-    text(ax, camera, t(lang, "カメラ $C$", "camera $C$"), m.CAMERA, dx=0.2, dy=0.95, size=9.5)
-    text(ax, head, t(lang, "頭 $H$（グラスの中心）", "head $H$ (glasses' centre)"), m.HEAD, dx=0.6, dy=-1.1, size=9.5)
-    text(ax, eye, t(lang, "目 $E$", "eye $E$"), "#8e5a2b", dx=-0.1, dy=-0.85, size=9.5)
-    text(ax, display, t(lang, "表示 $S$", "display $S$"), m.INK, dx=-0.3, dy=-1.0, size=9.5)
+    callout(ax, camera, t(lang, "カメラ $C$", "camera $C$"), m.CAMERA, (-2.5, 1.5))
+    callout(ax, hit, t(lang, "表示 $S$ の点 $(x_s, y_s)$", "$(x_s, y_s)$ on the display $S$"), m.HEAD, (-2.6, -2.1))
+    callout(ax, eye, t(lang, "目 $E$", "eye $E$"), "#8e5a2b", (-1.8, -2.8))
+    callout(ax, head, t(lang, "頭 $H$（グラスの中心）", "head $H$ (glasses' centre)"), m.HEAD, (0.6, -3.4))
     arrow(ax, camera, head + h[:, 1] * 0.25, m.CAMERA, "$X$", (0.25, 0.3), rad=-0.3)
     arrow(ax, head - h[:, 1] * 0.25, eye, "#8e5a2b", "$E$", (0.25, -0.3), lw=1.5, rad=0.25)
     arrow(ax, eye, hit, "#8e5a2b", "$Q$", (0.3, 0.25), lw=1.5)
-    text(ax, from_p * 0.55, t(lang, "$\\mathbf{p}$ から", "from $\\mathbf{p}$"), m.GREY, dx=0.0, dy=0.3, size=9)
-    ax.autoscale_view()
+    text(ax, from_p * 0.42, t(lang, "$\\mathbf{p}$ から", "from $\\mathbf{p}$"), m.GREY, dx=-0.1, dy=-0.3, size=9)
+    ax.set_xlim(-3.9, 2.4)
+    ax.set_ylim(-3.7, 2.7)
 
 
 def fig_projection(lang):
@@ -375,7 +272,7 @@ def fig_projection(lang):
     arrow(ax, pb + np.array([0.2, 0.35, 0.0]), camera, m.BOARD, "$T_{B \\to C}$", (0.0, 0.35))
     arrow(ax, head - np.array([0, 0.55, 0]), w0 + np.array([0.3, 0.3, 0]), m.WORLD, "$H$", (0.35, -0.1), rad=-0.15)
     text(ax, head, t(lang, "頭 $H$\n（右に拡大）", "head $H$\n(enlarged right)"), m.HEAD, dx=0.05, dy=0.95, size=9)
-    detail = fig.add_axes([0.66, 0.36, 0.34, 0.6])
+    detail = fig.add_axes([0.65, 0.34, 0.4, 0.62])
     head_detail(detail, lang, unit([-0.55, 0.0, 1.0]))
     write_lines(ax, -0.7, -1.45, [
         (t(lang, "カメラ：$(u, v) = \\pi_{K,\\mathbf{d}}\\left(T_{B \\to C}\\, \\mathbf{p}\\right)$　…… ① レンズ（図 2d）。3 次元 → 2 次元",
@@ -461,18 +358,12 @@ def fig_camera_eye(lang):
     ax.set_xlim(-0.4, 11.2)
     ax.set_ylim(-3.6, 4.3)
     # A head in profile, facing right, with the glasses
-    eye, ear = profile_head(ax, (0.9, 2.1), 1.05)
+    eye, display, camera = profile_with_glasses(ax, (0.9, 2.1), 1.05)
+    disp_x = display[0]
     ax.plot(*eye, "o", color="#3b2a20", ms=5)
-    ax.text(eye[0] - 0.05, eye[1] - 0.55, t(lang, "目", "eye"), fontsize=9, color=m.HEAD, ha="center")
-    disp_x = 2.15
-    from matplotlib.patches import FancyBboxPatch
-    ax.add_patch(FancyBboxPatch((disp_x - 0.06, 1.9), 0.12, 0.62, boxstyle="round,pad=0.02,rounding_size=0.06",
-                                fc="#33414f", ec="#1f1f1f", lw=1.6, alpha=0.6))
-    ax.plot([ear[0] + 0.05, disp_x - 0.06], [ear[1] + 0.22, 2.45], color="#1f1f1f", lw=2.6, solid_capstyle="round")
-    camera = np.array([2.27, 2.66])
-    ax.add_patch(Polygon([(2.13, 2.56), (2.37, 2.56), (2.37, 2.76), (2.13, 2.76)], closed=True, fc=m.CAMERA, ec=m.CAMERA))
-    ax.text(2.25, 3.05, t(lang, "カメラ", "camera"), fontsize=9, color=m.CAMERA, ha="center")
-    ax.text(disp_x + 0.08, 1.78, t(lang, "表示", "display"), fontsize=8.5, color=m.GREY, ha="left", va="top")
+    ax.text(eye[0] - 0.12, eye[1] - 0.38, t(lang, "目", "eye"), fontsize=9, color=m.HEAD, ha="center")
+    ax.text(camera[0] + 0.12, camera[1] + 0.3, t(lang, "カメラ", "camera"), fontsize=9, color=m.CAMERA, ha="center")
+    ax.text(disp_x + 0.22, display[1] - 0.25, t(lang, "表示", "display"), fontsize=8.5, color=m.GREY, ha="left", va="top")
     # The board, edge-on, ahead
     bx, b_lo, b_hi = 8.4, 1.0, 3.4
     checker_strip(ax, bx, b_lo, b_hi, 6, m.BOARD)
