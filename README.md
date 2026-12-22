@@ -12,6 +12,19 @@ It can also record raw camera frames for use on a PC.
 - Finds a ChArUco board with OpenCV 4.12 (Maven `org.opencv:opencv`, arm64 only) and solves with `calibrateCamera`
 - Theory and implementation, with figures and references: [English](docs/theory.en.md) ([PDF](docs/theory.en.pdf)) · [日本語](docs/theory.ja.md) ([PDF](docs/theory.ja.pdf))
 
+## Do you need this?
+
+**Not if you only want to follow a flat printed picture or a QR code.** Android XR on AURA tracks those itself, with no calibration
+(for pictures, `AugmentedImage` in ARCore for Jetpack XR). Sadao Tokuyama of OnePlanet explains it step by step, in Japanese, with full code:
+[image tracking](https://1planet.co.jp/tech-blog/xreal-aura-android-xr-oneplanet-2612-22) · [QR code tracking](https://1planet.co.jp/tech-blog/xreal-aura-android-xr-oneplanet-2612-21).
+PuckPhone, which AuraCalib was first made for, now uses image tracking by default.
+
+**Yes, if your app analyses the camera image itself** and needs to know where things are in the real world. For example:
+
+- finding ArUco markers with your own code (OpenCV)
+- placing the results of object or pose recognition over the real things
+- measuring sizes or positions from the camera image
+
 ## How to use
 
 1. Print the board [docs/LensBoard_7x5_33mm.pdf](docs/LensBoard_7x5_33mm.pdf) (the same as TekkyuAR: 7×5 squares, 33 mm squares, DICT_5X5_100)

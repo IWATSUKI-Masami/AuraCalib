@@ -11,6 +11,19 @@ AURA のグラスのカメラ（前向き、1280×720）のレンズ（焦点距
 - OpenCV 4.12（Maven の `org.opencv:opencv`、arm64 だけ）で ChArUco ボードを見つけ、`calibrateCamera` で解く
 - 理論と実装の解説（図・参考文献付き）：[日本語](docs/theory.ja.md)（[PDF](docs/theory.ja.pdf)）・[English](docs/theory.en.md)（[PDF](docs/theory.en.pdf)）
 
+## 必要な場合、要らない場合
+
+**印刷した平らな絵柄や QR コードを追うだけなら、AuraCalib は要らない。** AURA の Android XR が、校正なしで追跡する
+（絵柄は ARCore for Jetpack XR の `AugmentedImage`）。実装は、株式会社OnePlanet 徳山禎男さんの記事がコード全文付きで分かりやすい：
+[画像トラッキング](https://1planet.co.jp/tech-blog/xreal-aura-android-xr-oneplanet-2612-22)、[QR コードトラッキング](https://1planet.co.jp/tech-blog/xreal-aura-android-xr-oneplanet-2612-21)。
+AuraCalib を作るきっかけになった PuckPhone も、今は画像トラッキングを既定にしている。
+
+**カメラ映像を自分で解析して、実世界の位置を知りたいアプリには要る。** たとえば：
+
+- ArUco マーカーを自前のコード（OpenCV）で探す
+- 物体認識や骨格推定の結果を、実物の位置に重ねる
+- カメラ映像から寸法や位置を測る
+
 ## 使い方
 
 1. ボード [docs/LensBoard_7x5_33mm.pdf](docs/LensBoard_7x5_33mm.pdf)（TekkyuAR と同じ。7×5 マス、1 マス 33 mm、DICT_5X5_100）を
